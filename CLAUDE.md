@@ -75,6 +75,16 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     basta sostituire il file; se manca, il report esce senza logo.
     Colori del report in `COLORI_REPORT` (striscia celeste del logo, titoli viola),
     separati da quelli dell'app in `stile.css`.
+    Schizzo (dal 10/12/2026): disegno a oggetti fatto in casa (modulo `Schizzo` in
+    `sopralluogo.html`, nessuna libreria): linea che si raddrizza e si aggancia,
+    rettangolo, quota con misura, testo, penna, sposta, gomma, zoom a due dita,
+    annulla/ripeti. Salva nel bucket Foto l'immagine (`sketch_<ts>.png`, `.jpg` se
+    su foto) e accanto il JSON `{v:2,w,h,bgUrl,ogg}`; in `foto[]` la voce e'
+    `{url, sketch:true, strokesPath, bgUrl}`. Con la matita lo schizzo si riapre
+    dal JSON e resta modificabile. Disegnando su una foto, la foto disegnata prende
+    il POSTO dell'originale in `foto[]` (stesso numero, niente doppione); l'originale
+    resta nel bucket come `bgUrl` e si cancella solo eliminando la foto. I vecchi
+    schizzi a tratti (JSON senza `v`) restano immagini e fanno da sfondo.
   - Fase 2, `sviluppo.html` (scheda di sviluppo, SOLO admin): piano, accessi,
     opere provvisionali, lavorazioni con misure, rifiuti, squadra, forniture.
     Salvata nel campo `sviluppo` del record; produce il testo per la bozza
