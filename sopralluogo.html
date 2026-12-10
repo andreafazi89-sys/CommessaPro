@@ -76,14 +76,34 @@ input[type="file"]{display:none;}
 .rep-opzioni label{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer;font-size:13px;text-transform:none;letter-spacing:0;color:#fff;margin:0;}
 .rep-opzioni input{width:20px;height:20px;accent-color:var(--brick);}
 .rep-btn:disabled{opacity:.6;}
-.sketch-overlay{position:fixed;top:0;left:0;right:0;bottom:0;z-index:999;background:#1A1612;display:none;flex-direction:column;}
+.sketch-overlay{position:fixed;top:0;left:0;right:0;bottom:0;z-index:999;background:#1A1612;color:#fff;display:none;flex-direction:column;}
 .sketch-overlay.show{display:flex;}
-.sketch-topbar{padding:10px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;}
-.sk-tools{flex:1;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;}
-.sk-tool{width:34px;height:34px;border-radius:8px;border:2px solid transparent;cursor:pointer;background:rgba(255,255,255,.1);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;padding:0;}
-.sk-tool.active{border-color:#fff;}
-.sketch-wrap{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:8px;}
-#sketch-canvas{background:#fff;touch-action:none;border-radius:4px;}
+.sketch-topbar{padding:8px 10px;display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.sk-tit{flex:1;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sk-b{min-height:42px;padding:0 14px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:14px;font-weight:600;cursor:pointer;}
+.sk-b.pri{background:var(--brick);border-color:var(--brick);}
+.sk-b:disabled{opacity:.5;}
+.sketch-wrap{flex:1;position:relative;overflow:hidden;background:#3a342e;}
+#sketch-canvas{position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none;display:block;}
+.sk-selbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:none;gap:8px;background:#1A1612;padding:6px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.4);}
+.sk-selbar.show{display:flex;}
+.sk-hint{position:absolute;left:10px;right:10px;bottom:10px;text-align:center;font-size:13px;color:#fff;background:rgba(26,22,18,.82);padding:8px 10px;border-radius:8px;pointer-events:none;transition:opacity .4s;}
+.sk-bar{display:flex;gap:6px;padding:6px 8px;overflow-x:auto;flex-shrink:0;scrollbar-width:none;}
+.sk-bar::-webkit-scrollbar{display:none;}
+.sk-t{flex:0 0 auto;min-width:54px;min-height:44px;padding:0 10px;border-radius:8px;border:2px solid transparent;background:rgba(255,255,255,.1);color:#fff;font-size:13px;font-weight:600;cursor:pointer;}
+.sk-t.on{border-color:#fff;background:var(--brick);}
+.sk-t:disabled{opacity:.35;}
+.sk-c{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.25);cursor:pointer;padding:0;}
+.sk-c.on{border-color:#fff;}
+.sk-sep{flex:0 0 1px;background:rgba(255,255,255,.2);margin:6px 2px;}
+.sk-dlg{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;padding:60px 16px 16px;z-index:2;}
+.sk-dlg.show{display:flex;}
+.sk-box{background:#fff;color:#1A1612;border-radius:12px;padding:16px;width:100%;max-width:420px;}
+.sk-box-t{margin:0 0 10px;font-size:16px;font-weight:700;}
+.sk-box input{width:100%;min-height:46px;font-size:18px;padding:0 12px;border:1px solid #bbb;border-radius:8px;background:#fff;color:#1A1612;}
+.sk-box-rr{display:flex;gap:8px;margin-top:12px;}
+.sk-box-rr button{flex:1;min-height:44px;border-radius:8px;border:1px solid #bbb;background:#f1f1f1;font-size:15px;font-weight:600;color:#1A1612;cursor:pointer;}
+.sk-box-rr button.pri{background:var(--brick);border-color:var(--brick);color:#fff;}
 .toast.ok{background:var(--green);color:#fff;}
 .toast.err{background:#C8441A;color:#fff;}
 .toast.inf{background:var(--surface2);color:var(--white);border:1px solid var(--border);}
@@ -255,19 +275,44 @@ input[type="file"]{display:none;}
 
 <div class="sketch-overlay" id="sketch-overlay">
   <div class="sketch-topbar">
-    <button class="rep-btn close" onclick="chiudiSketch()">✕ Chiudi</button>
-    <div class="sk-tools">
-      <button class="sk-tool sk-col active" style="background:#111111" onclick="skSetColore('#111111',this)" title="Nero"></button>
-      <button class="sk-tool sk-col" style="background:#C81E1E" onclick="skSetColore('#C81E1E',this)" title="Rosso"></button>
-      <button class="sk-tool sk-col" style="background:#1D4ED8" onclick="skSetColore('#1D4ED8',this)" title="Blu"></button>
-      <button class="sk-tool sk-siz active" style="font-size:10px" onclick="skSetSpessore(3,this)" title="Tratto fine">●</button>
-      <button class="sk-tool sk-siz" style="font-size:20px" onclick="skSetSpessore(8,this)" title="Tratto grosso">●</button>
-      <button class="sk-tool" id="sk-gomma" onclick="skToggleGomma()" title="Gomma">🧽</button>
-      <button class="sk-tool" onclick="skAnnulla()" title="Annulla ultimo tratto">↩️</button>
-    </div>
-    <button class="rep-btn print" onclick="salvaSketch()">💾 Salva</button>
+    <button class="sk-b" id="sk-chiudi" onclick="chiudiSketch()">Chiudi</button>
+    <div class="sk-tit" id="sk-tit">Schizzo</div>
+    <button class="sk-b pri" id="sk-salva" onclick="salvaSketch()">Salva</button>
   </div>
-  <div class="sketch-wrap" id="sketch-wrap"><canvas id="sketch-canvas"></canvas></div>
+  <div class="sketch-wrap" id="sketch-wrap">
+    <canvas id="sketch-canvas"></canvas>
+    <div class="sk-selbar" id="sk-selbar">
+      <button class="sk-b" id="sk-mod">Modifica</button>
+      <button class="sk-b" id="sk-del">Elimina</button>
+    </div>
+    <div class="sk-hint" id="sk-hint"></div>
+  </div>
+  <div class="sk-bar" id="sk-bar-tool">
+    <button class="sk-t" data-t="linea">Linea</button>
+    <button class="sk-t" data-t="rett">Rettang.</button>
+    <button class="sk-t" data-t="quota">Quota</button>
+    <button class="sk-t" data-t="testo">Testo</button>
+    <button class="sk-t" data-t="penna">Penna</button>
+    <button class="sk-t" data-t="sel">Sposta</button>
+    <button class="sk-t" data-t="gomma">Gomma</button>
+  </div>
+  <div class="sk-bar">
+    <button class="sk-c on" data-c="#111111" style="background:#111111" aria-label="Nero"></button>
+    <button class="sk-c" data-c="#C81E1E" style="background:#C81E1E" aria-label="Rosso"></button>
+    <button class="sk-c" data-c="#1D4ED8" style="background:#1D4ED8" aria-label="Blu"></button>
+    <div class="sk-sep"></div>
+    <button class="sk-t" id="sk-sp">Tratto fine</button>
+    <button class="sk-t on" id="sk-gr">Quadretti</button>
+    <div class="sk-sep"></div>
+    <button class="sk-t" id="sk-und">Annulla</button>
+    <button class="sk-t" id="sk-red">Ripeti</button>
+    <button class="sk-t" id="sk-fit">Adatta</button>
+  </div>
+  <div class="sk-dlg" id="sk-dlg"><div class="sk-box">
+    <div class="sk-box-t" id="sk-dlg-t"></div>
+    <input id="sk-dlg-i" type="text" autocomplete="off">
+    <div class="sk-box-rr"><button id="sk-dlg-no">Annulla</button><button class="pri" id="sk-dlg-ok">OK</button></div>
+  </div></div>
 </div>
 
 <input type="file" id="import-input" accept=".json" style="display:none" onchange="leggiImport(this)">
@@ -822,226 +867,500 @@ async function delFoto(i){
         const paths = [path];
         // Gli schizzi hanno anche il JSON dei tratti: eliminiamo pure quello
         if(f.strokesPath) paths.push(f.strokesPath);
+        // Foto disegnata: via anche l'originale che fa da sfondo
+        if(f.sketch&&f.bgUrl&&f.bgUrl.includes('/storage/v1/object/public/Foto/')) paths.push(f.bgUrl.split('/storage/v1/object/public/Foto/')[1]);
         await db.storage.from('Foto').remove(paths);
       }
     }catch(e){ /* ignoriamo errori di eliminazione, la foto è rimossa dal record comunque */ }
   }
 }
 
-// ── SCHIZZI A PENNA (canvas) ──
-let skCanvas=null, skCtx=null, skLayer=null, skLayerCtx=null;
-let skStrokes=[], skCurrent=null, skLastDrawn=0;
-let skColor='#111111', skSize=3, skEraser=false;
-let skPenSeen=false, skDrawing=false, skPointerId=null;
-let skBgImg=null, skBgUrl=null, skInit=false;
+// ── SCHIZZO A OGGETTI (linee, rettangoli, quote, testi, penna) ──
+// Il disegno e' un elenco di oggetti su un foglio (lato lungo 1600): si salva come
+// immagine tra le foto e come JSON accanto, cosi' lo schizzo si puo' riaprire e
+// modificare. Disegnando su una foto, la foto disegnata prende il posto dell'originale
+// (che resta nel bucket come sfondo, campo bgUrl).
+const Schizzo=(()=>{
+  const LATO=1600, PASSO=50, FONT=34;
+  const SUGG={
+    linea:'Linea: trascina. Si raddrizza da sola e si aggancia agli angoli.',
+    rett:'Rettangolo: trascina da un angolo all\'altro.',
+    quota:'Quota: trascina tra i due punti, poi scrivi la misura.',
+    testo:'Testo: tocca il punto dove scrivere.',
+    penna:'Penna: disegno a mano libera.',
+    sel:'Sposta: tocca un elemento, poi trascinalo. Puoi modificarlo o eliminarlo.',
+    gomma:'Gomma: tocca o passa sopra gli elementi da cancellare.'
+  };
+  let cv=null, cx=null, wrap=null, pronto=false;
+  let FW=1200, FH=1600;
+  let ogg=[], sel=-1, tool='linea', col='#111111', sp=4, quadretti=true;
+  let v={s:1,x:0,y:0};
+  let pilaAnnulla=[], pilaRipeti=[];
+  let cur=null, trascina=null, gommaAttiva=false, penVisto=false, idAttivo=null, pan=null;
+  const dita=new Map();
+  let bgImg=null, bgUrl=null, voce=null, voceV2=false, sporco=false, salvando=false;
+  let dlgOk=null, dlgNo=null, hintT=null;
 
-function skSetupListeners(){
-  if(skInit) return;
-  skInit=true;
-  skCanvas=g('sketch-canvas');
-  skCtx=skCanvas.getContext('2d');
-  skCanvas.addEventListener('pointerdown',skDown);
-  skCanvas.addEventListener('pointermove',skMove);
-  skCanvas.addEventListener('pointerup',skUp);
-  skCanvas.addEventListener('pointercancel',skUp);
-}
-
-function apriSketchNuovo(){ apriSketch(null,null); }
-
-function apriSketchFoto(i){
-  const f=foto[i];
-  if(!f||!f.url||f.uploading) return;
-  const img=new Image();
-  img.crossOrigin='anonymous';
-  img.onload=()=>apriSketch(img,f.url);
-  img.onerror=()=>toast('⚠️ Foto non caricabile per lo schizzo','err');
-  img.src=f.url;
-}
-
-function apriSketch(bgImg,bgUrl){
-  skSetupListeners();
-  skBgImg=bgImg; skBgUrl=bgUrl;
-  skStrokes=[]; skCurrent=null; skPenSeen=false; skDrawing=false; skPointerId=null;
-  skEraser=false; g('sk-gomma').classList.remove('active');
-  g('sketch-overlay').classList.add('show');
-  // Il canvas va dimensionato quando l'overlay ha gia un layout
-  requestAnimationFrame(skDimensiona);
-}
-
-function skDimensiona(){
-  const wrap=g('sketch-wrap');
-  const dpr=window.devicePixelRatio||1;
-  const maxW=wrap.clientWidth-16, maxH=wrap.clientHeight-16;
-  let w=maxW, h=maxH;
-  if(skBgImg){
-    const sc=Math.min(maxW/skBgImg.width, maxH/skBgImg.height);
-    w=Math.round(skBgImg.width*sc); h=Math.round(skBgImg.height*sc);
+  // ── Vista ──
+  function dimensiona(){
+    const dpr=window.devicePixelRatio||1;
+    cv.width=Math.round(wrap.clientWidth*dpr); cv.height=Math.round(wrap.clientHeight*dpr);
+    disegna();
   }
-  skCanvas.style.width=w+'px'; skCanvas.style.height=h+'px';
-  skCanvas.width=Math.round(w*dpr); skCanvas.height=Math.round(h*dpr);
-  skLayer=document.createElement('canvas');
-  skLayer.width=skCanvas.width; skLayer.height=skCanvas.height;
-  skLayerCtx=skLayer.getContext('2d');
-  skRidisegna();
-}
-
-// Compone il canvas visibile: fondo bianco + eventuale foto + layer tratti
-function skComponi(){
-  skCtx.fillStyle='#fff';
-  skCtx.fillRect(0,0,skCanvas.width,skCanvas.height);
-  if(skBgImg) skCtx.drawImage(skBgImg,0,0,skCanvas.width,skCanvas.height);
-  skCtx.drawImage(skLayer,0,0);
-}
-
-// Ridisegna da zero il layer tratti (dopo undo o ridimensionamento)
-function skRidisegna(){
-  skLayerCtx.clearRect(0,0,skLayer.width,skLayer.height);
-  skStrokes.forEach(s=>skTracciaStroke(skLayerCtx,s));
-  skComponi();
-}
-
-function skTracciaStroke(ctx2,s){
-  if(!s.points.length) return;
-  if(s.points.length===1){ skTracciaPunto(ctx2,s); return; }
-  for(let i=1;i<s.points.length;i++) skTracciaSegmento(ctx2,s,i);
-}
-
-function skTracciaPunto(ctx2,s){
-  const [x,y,p]=s.points[0];
-  ctx2.save();
-  ctx2.globalCompositeOperation=s.eraser?'destination-out':'source-over';
-  ctx2.fillStyle=s.color;
-  ctx2.beginPath();
-  ctx2.arc(x,y,Math.max(1,s.size*((p||0.5)*2)/2),0,Math.PI*2);
-  ctx2.fill();
-  ctx2.restore();
-}
-
-// Disegna il segmento che arriva al punto i, smussato con curva quadratica tra i punti medi
-function skTracciaSegmento(ctx2,s,i){
-  const pts=s.points;
-  const [x0,y0,p0]=pts[i-1], [x1,y1,p1]=pts[i];
-  const mx0=i>1?(pts[i-2][0]+x0)/2:x0, my0=i>1?(pts[i-2][1]+y0)/2:y0;
-  const mx1=(x0+x1)/2, my1=(y0+y1)/2;
-  ctx2.save();
-  ctx2.globalCompositeOperation=s.eraser?'destination-out':'source-over';
-  ctx2.strokeStyle=s.color;
-  ctx2.lineCap='round'; ctx2.lineJoin='round';
-  ctx2.lineWidth=Math.max(1,s.size*(((p0+p1)/2||0.5)*2));
-  ctx2.beginPath();
-  ctx2.moveTo(mx0,my0);
-  ctx2.quadraticCurveTo(x0,y0,mx1,my1);
-  ctx2.stroke();
-  ctx2.restore();
-}
-
-// Coordinate in pixel del buffer canvas + pressione (0.5 se non disponibile)
-function skPunto(e){
-  const r=skCanvas.getBoundingClientRect();
-  const x=(e.clientX-r.left)*(skCanvas.width/r.width);
-  const y=(e.clientY-r.top)*(skCanvas.height/r.height);
-  const p=e.pointerType==='pen'?(e.pressure||0.5):0.5;
-  return [Math.round(x*10)/10, Math.round(y*10)/10, Math.round(p*100)/100];
-}
-
-function skDown(e){
-  if(e.pointerType==='pen') skPenSeen=true;
-  // Palm rejection: se in questa sessione c'e stata una penna, il touch non disegna
-  if(e.pointerType==='touch'&&skPenSeen) return;
-  if(skDrawing) return;
-  e.preventDefault();
-  skDrawing=true; skPointerId=e.pointerId;
-  try{ skCanvas.setPointerCapture(e.pointerId); }catch(err){}
-  skCurrent={color:skColor,size:skSize*(window.devicePixelRatio||1),eraser:skEraser,points:[skPunto(e)]};
-  skLastDrawn=0;
-  skTracciaPunto(skLayerCtx,skCurrent);
-  skComponi();
-}
-
-function skMove(e){
-  if(!skDrawing||e.pointerId!==skPointerId||!skCurrent) return;
-  e.preventDefault();
-  const coalesced=e.getCoalescedEvents?e.getCoalescedEvents():[];
-  const evts=coalesced.length?coalesced:[e];
-  evts.forEach(ev=>skCurrent.points.push(skPunto(ev)));
-  for(let i=skLastDrawn+1;i<skCurrent.points.length;i++) skTracciaSegmento(skLayerCtx,skCurrent,i);
-  skLastDrawn=skCurrent.points.length-1;
-  skComponi();
-}
-
-function skUp(e){
-  if(!skDrawing||e.pointerId!==skPointerId) return;
-  skDrawing=false; skPointerId=null;
-  if(skCurrent&&skCurrent.points.length) skStrokes.push(skCurrent);
-  skCurrent=null;
-}
-
-function skSetColore(c,btn){
-  skColor=c; skEraser=false;
-  g('sk-gomma').classList.remove('active');
-  document.querySelectorAll('.sk-col').forEach(b=>b.classList.toggle('active',b===btn));
-}
-
-function skSetSpessore(n,btn){
-  skSize=n;
-  document.querySelectorAll('.sk-siz').forEach(b=>b.classList.toggle('active',b===btn));
-}
-
-function skToggleGomma(){
-  skEraser=!skEraser;
-  g('sk-gomma').classList.toggle('active',skEraser);
-}
-
-function skAnnulla(){
-  if(!skStrokes.length) return;
-  skStrokes.pop();
-  skRidisegna();
-}
-
-function chiudiSketch(){
-  if(skStrokes.length&&!confirm('Chiudere senza salvare lo schizzo?')) return;
-  g('sketch-overlay').classList.remove('show');
-}
-
-async function salvaSketch(){
-  if(!skStrokes.length){ toast('Nessun tratto da salvare','inf'); return; }
-  skComponi();
-  const blob=await new Promise(res=>skCanvas.toBlob(res,'image/png'));
-  if(!blob){ toast('⚠️ Errore nella creazione dello schizzo','err'); return; }
-  const ts=Date.now();
-  const sopId=currentId||'sop_'+ts;
-  if(!currentId) currentId=sopId;
-  const pngPath=`sopralluoghi/${sopId}/sketch_${ts}.png`;
-  const jsonPath=`sopralluoghi/${sopId}/sketch_${ts}.json`;
-  const strokesJson=new Blob(
-    [JSON.stringify({w:skCanvas.width,h:skCanvas.height,bgUrl:skBgUrl||null,strokes:skStrokes})],
-    {type:'application/json'});
-  g('sketch-overlay').classList.remove('show');
-  skStrokes=[];
-  // Placeholder in griglia durante upload, come processaFoto
-  const tempUrl=URL.createObjectURL(blob);
-  const placeholder={url:tempUrl,uploading:true,localPath:pngPath,sketch:true};
-  foto.push(placeholder);
-  renderFoto();
-  try{
-    const [publicUrl]=await Promise.all([
-      caricaBlobSuStorage(blob,pngPath,'image/png'),
-      caricaBlobSuStorage(strokesJson,jsonPath,'application/json')
-    ]);
-    const idx=foto.findIndex(f=>f===placeholder);
-    if(idx>=0) foto[idx]={url:publicUrl,sketch:true,strokesPath:jsonPath};
-    URL.revokeObjectURL(tempUrl);
-    renderFoto();
-    salva();
-  }catch(e){
-    console.error('Upload schizzo fallito:',e);
-    const idx=foto.findIndex(f=>f===placeholder);
-    if(idx>=0) foto.splice(idx,1);
-    URL.revokeObjectURL(tempUrl);
-    renderFoto();
-    toast('⚠️ Schizzo non caricato (rete?)','inf');
+  function adatta(){
+    const w=wrap.clientWidth, h=wrap.clientHeight, m=12;
+    v.s=Math.min((w-m*2)/FW,(h-m*2)/FH);
+    v.x=(w-FW*v.s)/2; v.y=(h-FH*v.s)/2;
+    disegna();
   }
-}
+  function mondo(e){
+    const r=cv.getBoundingClientRect();
+    // Fuori dal foglio non si disegna: nell'immagine salvata non comparirebbe
+    return {x:Math.max(0,Math.min(FW,(e.clientX-r.left-v.x)/v.s)), y:Math.max(0,Math.min(FH,(e.clientY-r.top-v.y)/v.s))};
+  }
+
+  // ── Disegno ──
+  function disegna(){
+    const dpr=window.devicePixelRatio||1;
+    cx.setTransform(dpr,0,0,dpr,0,0);
+    cx.clearRect(0,0,cv.width,cv.height);
+    cx.translate(v.x,v.y); cx.scale(v.s,v.s);
+    disegnaFondo(cx);
+    if(quadretti&&!bgImg) disegnaQuadretti(cx);
+    ogg.forEach(o=>disegnaOgg(cx,o));
+    if(cur) disegnaOgg(cx,cur);
+    if(sel>=0&&ogg[sel]) disegnaSelezione(ogg[sel]);
+    aggiornaBarre();
+  }
+  function disegnaFondo(c){
+    c.fillStyle='#fff'; c.fillRect(0,0,FW,FH);
+    if(bgImg) c.drawImage(bgImg,0,0,FW,FH);
+  }
+  function disegnaQuadretti(c){
+    c.save(); c.lineWidth=1/v.s; c.strokeStyle='#DCE6EE'; c.beginPath();
+    for(let x=PASSO;x<FW;x+=PASSO){ c.moveTo(x,0); c.lineTo(x,FH); }
+    for(let y=PASSO;y<FH;y+=PASSO){ c.moveTo(0,y); c.lineTo(FW,y); }
+    c.stroke(); c.restore();
+  }
+  function disegnaOgg(c,o){
+    c.save();
+    c.strokeStyle=o.col; c.fillStyle=o.col; c.lineWidth=o.sp; c.lineCap='round'; c.lineJoin='round';
+    if(o.t==='free'){
+      const p=o.pts;
+      c.beginPath();
+      if(p.length===1){ c.arc(p[0][0],p[0][1],o.sp/2,0,Math.PI*2); c.fill(); }
+      else{
+        c.moveTo(p[0][0],p[0][1]);
+        for(let i=1;i<p.length-1;i++) c.quadraticCurveTo(p[i][0],p[i][1],(p[i][0]+p[i+1][0])/2,(p[i][1]+p[i+1][1])/2);
+        c.lineTo(p[p.length-1][0],p[p.length-1][1]);
+        c.stroke();
+      }
+    }else if(o.t==='linea'){
+      c.beginPath(); c.moveTo(o.x1,o.y1); c.lineTo(o.x2,o.y2); c.stroke();
+    }else if(o.t==='rett'){
+      c.strokeRect(Math.min(o.x1,o.x2),Math.min(o.y1,o.y2),Math.abs(o.x2-o.x1),Math.abs(o.y2-o.y1));
+    }else if(o.t==='quota'){
+      disegnaQuota(c,o);
+    }else if(o.t==='testo'){
+      c.font='600 '+FONT+'px system-ui,sans-serif'; c.textBaseline='alphabetic';
+      if(bgImg) alone(c,o.txt,o.x,o.y);
+      c.fillText(o.txt,o.x,o.y);
+    }
+    c.restore();
+  }
+  // Bordo bianco attorno al testo: sulle foto si legge anche su fondo scuro
+  function alone(c,txt,x,y){
+    c.save(); c.strokeStyle='rgba(255,255,255,.9)'; c.lineWidth=6; c.strokeText(txt,x,y); c.restore();
+  }
+  function disegnaQuota(c,o){
+    const dx=o.x2-o.x1, dy=o.y2-o.y1, L=Math.hypot(dx,dy)||1;
+    const ux=dx/L, uy=dy/L, nx=-uy, ny=ux, T=14;
+    c.lineWidth=2.5;
+    c.beginPath(); c.moveTo(o.x1,o.y1); c.lineTo(o.x2,o.y2);
+    // Stanghette alle estremita' e trattino obliquo, come nelle quote a mano
+    [[o.x1,o.y1],[o.x2,o.y2]].forEach(([x,y])=>{
+      c.moveTo(x+nx*T,y+ny*T); c.lineTo(x-nx*T,y-ny*T);
+      c.moveTo(x+(ux+nx)*T*0.7,y+(uy+ny)*T*0.7); c.lineTo(x-(ux+nx)*T*0.7,y-(uy+ny)*T*0.7);
+    });
+    c.stroke();
+    if(!o.txt) return;
+    let ang=Math.atan2(dy,dx);
+    if(ang>Math.PI/2||ang<=-Math.PI/2) ang+=Math.PI;
+    c.translate((o.x1+o.x2)/2,(o.y1+o.y2)/2); c.rotate(ang);
+    c.font='600 '+(FONT-4)+'px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='alphabetic';
+    const w=c.measureText(o.txt).width;
+    c.fillStyle='rgba(255,255,255,.85)'; c.fillRect(-w/2-6,-FONT-10,w+12,FONT+2);
+    c.fillStyle=o.col; c.fillText(o.txt,0,-16);
+  }
+  function riquadro(o){
+    if(o.t==='free'){
+      let a=Infinity,b=Infinity,c2=-Infinity,d=-Infinity;
+      o.pts.forEach(([x,y])=>{a=Math.min(a,x);b=Math.min(b,y);c2=Math.max(c2,x);d=Math.max(d,y);});
+      return [a,b,c2,d];
+    }
+    if(o.t==='testo'){
+      cx.save(); cx.font='600 '+FONT+'px system-ui,sans-serif';
+      const w=cx.measureText(o.txt).width; cx.restore();
+      return [o.x,o.y-FONT,o.x+w,o.y+8];
+    }
+    return [Math.min(o.x1,o.x2),Math.min(o.y1,o.y2),Math.max(o.x1,o.x2),Math.max(o.y1,o.y2)];
+  }
+  function disegnaSelezione(o){
+    const [a,b,c2,d]=riquadro(o), m=14;
+    cx.save(); cx.strokeStyle='#D4511E'; cx.lineWidth=2/v.s; cx.setLineDash([8/v.s,6/v.s]);
+    cx.strokeRect(a-m,b-m,c2-a+m*2,d-b+m*2); cx.restore();
+  }
+
+  // ── Agganci ──
+  function estremi(){
+    const r=[];
+    ogg.forEach(o=>{
+      if(o.t==='linea'||o.t==='quota'){ r.push([o.x1,o.y1],[o.x2,o.y2]); }
+      else if(o.t==='rett'){ r.push([o.x1,o.y1],[o.x2,o.y2],[o.x1,o.y2],[o.x2,o.y1]); }
+    });
+    return r;
+  }
+  function agganciaPunto(p){
+    const tol=16/v.s; let best=null, bd=tol;
+    estremi().forEach(([x,y])=>{ const d=Math.hypot(x-p.x,y-p.y); if(d<bd){bd=d;best={x,y};} });
+    return best;
+  }
+  // Raddrizza a multipli di 45 gradi se la linea e' quasi dritta
+  function raddrizza(a,p){
+    const dx=p.x-a.x, dy=p.y-a.y, L=Math.hypot(dx,dy);
+    if(L<1) return p;
+    const ang=Math.atan2(dy,dx), passo=Math.PI/4, vicino=Math.round(ang/passo)*passo;
+    if(Math.abs(ang-vicino)>0.14) return p;
+    return {x:a.x+Math.cos(vicino)*L, y:a.y+Math.sin(vicino)*L};
+  }
+
+  // ── Tocco sugli elementi ──
+  function distSeg(p,x1,y1,x2,y2){
+    const dx=x2-x1, dy=y2-y1, l2=dx*dx+dy*dy;
+    let t=l2?((p.x-x1)*dx+(p.y-y1)*dy)/l2:0; t=Math.max(0,Math.min(1,t));
+    return Math.hypot(p.x-(x1+t*dx),p.y-(y1+t*dy));
+  }
+  function colpito(p){
+    const tol=18/v.s;
+    for(let i=ogg.length-1;i>=0;i--){
+      const o=ogg[i];
+      if(o.t==='free'){
+        if(o.pts.length===1&&Math.hypot(p.x-o.pts[0][0],p.y-o.pts[0][1])<tol+o.sp) return i;
+        for(let k=1;k<o.pts.length;k++) if(distSeg(p,o.pts[k-1][0],o.pts[k-1][1],o.pts[k][0],o.pts[k][1])<tol) return i;
+      }else if(o.t==='linea'||o.t==='quota'){
+        if(distSeg(p,o.x1,o.y1,o.x2,o.y2)<tol) return i;
+      }else if(o.t==='rett'){
+        const e=[[o.x1,o.y1,o.x2,o.y1],[o.x2,o.y1,o.x2,o.y2],[o.x2,o.y2,o.x1,o.y2],[o.x1,o.y2,o.x1,o.y1]];
+        if(e.some(s=>distSeg(p,s[0],s[1],s[2],s[3])<tol)) return i;
+      }else if(o.t==='testo'){
+        const [a,b,c2,d]=riquadro(o);
+        if(p.x>=a-tol&&p.x<=c2+tol&&p.y>=b-tol&&p.y<=d+tol) return i;
+      }
+    }
+    return -1;
+  }
+  function sposta(o,dx,dy){
+    if(o.t==='free') o.pts=o.pts.map(([x,y])=>[x+dx,y+dy]);
+    else if(o.t==='testo'){ o.x+=dx; o.y+=dy; }
+    else{ o.x1+=dx; o.y1+=dy; o.x2+=dx; o.y2+=dy; }
+  }
+
+  // ── Annulla / Ripeti ──
+  function salvaStato(){
+    pilaAnnulla.push(JSON.stringify(ogg));
+    if(pilaAnnulla.length>80) pilaAnnulla.shift();
+    pilaRipeti=[]; sporco=true;
+  }
+  function annulla(){
+    if(!pilaAnnulla.length) return;
+    pilaRipeti.push(JSON.stringify(ogg)); ogg=JSON.parse(pilaAnnulla.pop()); sel=-1; disegna();
+  }
+  function ripeti(){
+    if(!pilaRipeti.length) return;
+    pilaAnnulla.push(JSON.stringify(ogg)); ogg=JSON.parse(pilaRipeti.pop()); sel=-1; disegna();
+  }
+
+  // ── Puntatori: dito, penna, mouse ──
+  function ditaTouch(){ return [...dita.values()].filter(d=>d.tipo==='touch'); }
+  function statoPan(){
+    const t=ditaTouch(); if(!t.length) return null;
+    const r=cv.getBoundingClientRect();
+    const mx=t.reduce((s,d)=>s+d.x,0)/t.length-r.left, my=t.reduce((s,d)=>s+d.y,0)/t.length-r.top;
+    const d=t.length>=2?Math.hypot(t[0].x-t[1].x,t[0].y-t[1].y):0;
+    return {mx,my,d,n:t.length};
+  }
+  function annullaCorrente(){
+    if(trascina&&trascina.mosso) ogg=JSON.parse(pilaAnnulla.pop());
+    cur=null; trascina=null; gommaAttiva=false; idAttivo=null;
+  }
+  function giu(e){
+    e.preventDefault();
+    try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+    dita.set(e.pointerId,{x:e.clientX,y:e.clientY,tipo:e.pointerType});
+    if(e.pointerType==='pen') penVisto=true;
+    // Due dita, oppure un dito quando si usa la penna: si sposta e si ingrandisce il foglio
+    if(e.pointerType==='touch'&&(ditaTouch().length>=2||penVisto)){
+      annullaCorrente(); pan=statoPan(); disegna(); return;
+    }
+    if(idAttivo!==null) return;
+    idAttivo=e.pointerId;
+    const p=mondo(e);
+    if(tool==='penna'){
+      cur={t:'free',col,sp,pts:[[p.x,p.y]]};
+    }else if(tool==='linea'||tool==='quota'||tool==='rett'){
+      const a=agganciaPunto(p)||p;
+      cur={t:tool,col,sp,x1:a.x,y1:a.y,x2:a.x,y2:a.y};
+    }else if(tool==='sel'){
+      sel=colpito(p);
+      if(sel>=0) trascina={p0:p,mosso:false};
+    }else if(tool==='gomma'){
+      gommaAttiva=true; cancellaSotto(p);
+    }
+    disegna();
+  }
+  function muovi(e){
+    const d=dita.get(e.pointerId); if(!d) return;
+    d.x=e.clientX; d.y=e.clientY;
+    if(pan){
+      if(d.tipo!=='touch') return;
+      const n=statoPan(); if(!n) return;
+      if(n.n===pan.n){
+        v.x+=n.mx-pan.mx; v.y+=n.my-pan.my;
+        if(n.d>0&&pan.d>0){
+          const s2=Math.max(0.12,Math.min(10,v.s*n.d/pan.d)), k=s2/v.s;
+          v.x=n.mx-(n.mx-v.x)*k; v.y=n.my-(n.my-v.y)*k; v.s=s2;
+        }
+      }
+      pan=n; disegna(); return;
+    }
+    if(e.pointerId!==idAttivo) return;
+    const p=mondo(e);
+    if(cur&&cur.t==='free'){
+      const ev=e.getCoalescedEvents?e.getCoalescedEvents():[];
+      (ev.length?ev:[e]).forEach(x=>{ const q=mondo(x); cur.pts.push([q.x,q.y]); });
+    }else if(cur){
+      let q=agganciaPunto(p);
+      if(!q) q=cur.t==='rett'?p:raddrizza({x:cur.x1,y:cur.y1},p);
+      cur.x2=q.x; cur.y2=q.y;
+    }else if(trascina&&sel>=0){
+      if(!trascina.mosso){ if(Math.hypot(p.x-trascina.p0.x,p.y-trascina.p0.y)<6/v.s) return; salvaStato(); trascina.mosso=true; }
+      sposta(ogg[sel],p.x-trascina.p0.x,p.y-trascina.p0.y); trascina.p0=p;
+    }else if(gommaAttiva){
+      cancellaSotto(p);
+    }
+    disegna();
+  }
+  function su(e){
+    dita.delete(e.pointerId);
+    if(pan){ pan=ditaTouch().length?statoPan():null; return; }
+    if(e.pointerId!==idAttivo) return;
+    idAttivo=null;
+    if(tool==='testo'&&e.type==='pointerup'){
+      const p=mondo(e);
+      chiedi('Testo da scrivere','',t=>{ salvaStato(); ogg.push({t:'testo',col,sp,x:p.x,y:p.y,txt:t}); disegna(); });
+    }
+    if(cur){
+      const o=cur; cur=null;
+      const corto=o.t!=='free'&&Math.hypot(o.x2-o.x1,o.y2-o.y1)<8;
+      if(!corto){
+        salvaStato(); ogg.push(o);
+        if(o.t==='quota') chiedi('Misura (es. 3,20 m)','',t=>{ o.txt=t; disegna(); },()=>{ annulla(); pilaRipeti=[]; });
+      }
+    }
+    trascina=null; gommaAttiva=false;
+    disegna();
+  }
+  function cancellaSotto(p){
+    const i=colpito(p); if(i<0) return;
+    salvaStato(); ogg.splice(i,1); sel=-1;
+  }
+  // Rotella del mouse: zoom (al computer)
+  function rotella(e){
+    e.preventDefault();
+    const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+    const s2=Math.max(0.12,Math.min(10,v.s*(e.deltaY<0?1.15:0.87))), k=s2/v.s;
+    v.x=mx-(mx-v.x)*k; v.y=my-(my-v.y)*k; v.s=s2; disegna();
+  }
+
+  // ── Finestra per testo e misura ──
+  function chiedi(titolo,valore,ok,no){
+    g('sk-dlg-t').textContent=titolo; g('sk-dlg-i').value=valore||'';
+    dlgOk=ok; dlgNo=no||null;
+    g('sk-dlg').classList.add('show');
+    setTimeout(()=>g('sk-dlg-i').focus(),50);
+  }
+  function chiudiDlg(conferma){
+    const t=g('sk-dlg-i').value.trim();
+    g('sk-dlg').classList.remove('show');
+    g('sk-dlg-i').blur();
+    const ok=dlgOk, no=dlgNo; dlgOk=dlgNo=null;
+    if(conferma&&t){ if(ok) ok(t); } else if(no) no();
+  }
+
+  // ── Barre ──
+  function scegliStrumento(t){
+    tool=t; if(t!=='sel') sel=-1;
+    document.querySelectorAll('#sk-bar-tool .sk-t').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+    g('sk-hint').textContent=SUGG[t]; g('sk-hint').style.opacity=1;
+    clearTimeout(hintT); hintT=setTimeout(()=>{ g('sk-hint').style.opacity=0; },4000);
+    disegna();
+  }
+  function aggiornaBarre(){
+    g('sk-und').disabled=!pilaAnnulla.length;
+    g('sk-red').disabled=!pilaRipeti.length;
+    const o=sel>=0?ogg[sel]:null;
+    g('sk-selbar').classList.toggle('show',!!o&&!trascina);
+    g('sk-mod').style.display=o&&(o.t==='testo'||o.t==='quota')?'':'none';
+  }
+  function prepara(){
+    if(pronto) return;
+    pronto=true;
+    cv=g('sketch-canvas'); cx=cv.getContext('2d'); wrap=g('sketch-wrap');
+    cv.addEventListener('pointerdown',giu);
+    cv.addEventListener('pointermove',muovi);
+    cv.addEventListener('pointerup',su);
+    cv.addEventListener('pointercancel',su);
+    cv.addEventListener('wheel',rotella,{passive:false});
+    window.addEventListener('resize',()=>{ if(g('sketch-overlay').classList.contains('show')){ dimensiona(); adatta(); } });
+    document.querySelectorAll('#sk-bar-tool .sk-t').forEach(b=>b.onclick=()=>scegliStrumento(b.dataset.t));
+    document.querySelectorAll('.sk-c').forEach(b=>b.onclick=()=>{
+      col=b.dataset.c;
+      document.querySelectorAll('.sk-c').forEach(x=>x.classList.toggle('on',x===b));
+      if(sel>=0&&ogg[sel]){ salvaStato(); ogg[sel].col=col; disegna(); }
+    });
+    g('sk-sp').onclick=()=>{ sp=sp===4?9:4; g('sk-sp').textContent=sp===4?'Tratto fine':'Tratto grosso'; };
+    g('sk-gr').onclick=()=>{ quadretti=!quadretti; g('sk-gr').classList.toggle('on',quadretti); disegna(); };
+    g('sk-und').onclick=annulla;
+    g('sk-red').onclick=ripeti;
+    g('sk-fit').onclick=adatta;
+    g('sk-del').onclick=()=>{ if(sel<0) return; salvaStato(); ogg.splice(sel,1); sel=-1; disegna(); };
+    g('sk-mod').onclick=()=>{
+      const o=ogg[sel]; if(!o) return;
+      chiedi(o.t==='quota'?'Misura':'Testo',o.txt||'',t=>{ salvaStato(); o.txt=t; disegna(); });
+    };
+    g('sk-dlg-ok').onclick=()=>chiudiDlg(true);
+    g('sk-dlg-no').onclick=()=>chiudiDlg(false);
+    g('sk-dlg-i').addEventListener('keydown',e=>{ if(e.key==='Enter') chiudiDlg(true); });
+  }
+
+  // ── Apertura ──
+  // st: {img, bgUrl, ogg, w, h, voce, v2}
+  function apri(st){
+    prepara();
+    bgImg=st.img||null; bgUrl=st.bgUrl||null; voce=st.voce||null; voceV2=!!st.v2;
+    ogg=st.ogg||[]; sel=-1; cur=null; trascina=null; pan=null; idAttivo=null; dita.clear();
+    pilaAnnulla=[]; pilaRipeti=[]; sporco=false; penVisto=false; salvando=false;
+    g('sk-salva').disabled=false; g('sk-salva').textContent='Salva';
+    g('sk-tit').textContent=bgImg?'Disegna sulla foto':'Schizzo';
+    g('sk-gr').style.display=bgImg?'none':'';
+    g('sketch-overlay').classList.add('show');
+    // Il foglio si dimensiona quando la finestra ha gia' un layout
+    requestAnimationFrame(()=>{
+      if(st.w&&st.h){ FW=st.w; FH=st.h; }
+      else if(bgImg){
+        const k=LATO/Math.max(bgImg.width,bgImg.height);
+        FW=Math.round(bgImg.width*k); FH=Math.round(bgImg.height*k);
+      }else if(wrap.clientWidth>wrap.clientHeight){ FW=LATO; FH=1200; }
+      else{ FW=1200; FH=LATO; }
+      dimensiona(); adatta(); scegliStrumento(bgImg?'penna':'linea');
+    });
+  }
+  function caricaImg(url){
+    return new Promise((ok,no)=>{
+      const img=new Image();
+      img.crossOrigin='anonymous';
+      img.onload=()=>ok(img); img.onerror=()=>no(new Error('Immagine non caricabile'));
+      img.src=url;
+    });
+  }
+  function apriNuovo(){ apri({}); }
+  async function apriFoto(i){
+    const f=foto[i];
+    if(!f||!f.url||f.uploading) return;
+    try{
+      // Schizzo nuovo formato: si riaprono gli oggetti, modificabili uno per uno
+      if(f.sketch&&f.strokesPath&&db){
+        const {data,error}=await db.storage.from('Foto').download(f.strokesPath);
+        const j=(!error&&data)?JSON.parse(await data.text()):null;
+        if(j&&j.v===2&&Array.isArray(j.ogg)){
+          const img=j.bgUrl?await caricaImg(j.bgUrl):null;
+          apri({img,bgUrl:j.bgUrl||null,ogg:j.ogg,w:j.w,h:j.h,voce:f,v2:true});
+          return;
+        }
+      }
+      // Foto, oppure vecchio schizzo a tratti: fa da sfondo
+      const img=await caricaImg(f.url);
+      apri({img,bgUrl:f.url,voce:f});
+    }catch(e){
+      console.error('Apertura schizzo fallita:',e);
+      toast('⚠️ Foto non caricabile per lo schizzo (rete?)','err');
+    }
+  }
+  function chiudi(){
+    if(salvando) return;
+    if(sporco&&!confirm('Chiudere senza salvare lo schizzo?')) return;
+    g('sketch-overlay').classList.remove('show');
+  }
+
+  // ── Salvataggio ──
+  function percorsoDaUrl(u){
+    const m='/storage/v1/object/public/Foto/';
+    return (u&&u.includes(m))?decodeURIComponent(u.split(m)[1].split('?')[0]):null;
+  }
+  async function salvaSchizzo(){
+    if(salvando) return;
+    if(!ogg.length){ toast('Nessun disegno da salvare','inf'); return; }
+    // Immagine del foglio intero, senza quadretti. Sulle foto si tiene la risoluzione dell'originale (max 2000)
+    const k=bgImg?Math.max(1,Math.min(2000/LATO,Math.max(bgImg.width,bgImg.height)/LATO)):1;
+    const c=document.createElement('canvas');
+    c.width=Math.round(FW*k); c.height=Math.round(FH*k);
+    const cc=c.getContext('2d');
+    cc.scale(k,k); disegnaFondo(cc);
+    ogg.forEach(o=>disegnaOgg(cc,o));
+    const tipo=bgImg?'image/jpeg':'image/png', est=bgImg?'jpg':'png';
+    const blob=await new Promise(res=>c.toBlob(res,tipo,0.88));
+    if(!blob){ toast('⚠️ Errore nella creazione dello schizzo','err'); return; }
+    const ts=Date.now();
+    const sopId=currentId||'sop_'+ts;
+    if(!currentId) currentId=sopId;
+    const imgPath=`sopralluoghi/${sopId}/sketch_${ts}.${est}`;
+    const jsonPath=`sopralluoghi/${sopId}/sketch_${ts}.json`;
+    const json=new Blob([JSON.stringify({v:2,w:FW,h:FH,bgUrl:bgUrl||null,ogg})],{type:'application/json'});
+    salvando=true;
+    g('sk-salva').disabled=true; g('sk-salva').textContent='Salvo...';
+    try{
+      const [publicUrl]=await Promise.all([
+        caricaBlobSuStorage(blob,imgPath,tipo),
+        caricaBlobSuStorage(json,jsonPath,'application/json')
+      ]);
+      const nuova={url:publicUrl,sketch:true,strokesPath:jsonPath,bgUrl:bgUrl||null};
+      // Disegno su una foto o modifica di uno schizzo: prende il posto della voce, niente doppione
+      const idx=voce?foto.indexOf(voce):-1;
+      if(idx>=0) foto[idx]=nuova; else foto.push(nuova);
+      const vecchia=(idx>=0&&voceV2)?voce:null;
+      salvando=false; sporco=false;
+      g('sketch-overlay').classList.remove('show');
+      renderFoto();
+      const esito=await salvaOra();
+      // La versione precedente dello schizzo non serve piu': si toglie solo a record salvato.
+      // La foto originale (bgUrl) resta sempre.
+      if(esito&&vecchia&&db){
+        const vecchi=[percorsoDaUrl(vecchia.url),vecchia.strokesPath].filter(Boolean);
+        if(vecchi.length) db.storage.from('Foto').remove(vecchi).catch(()=>{});
+      }
+    }catch(e){
+      console.error('Upload schizzo fallito:',e);
+      salvando=false;
+      g('sk-salva').disabled=false; g('sk-salva').textContent='Salva';
+      toast('⚠️ Schizzo non caricato (rete?). Il disegno e\' ancora qui: riprova.','err');
+    }
+  }
+  return {apriNuovo,apriFoto,chiudi,salva:salvaSchizzo};
+})();
+function apriSketchNuovo(){ Schizzo.apriNuovo(); }
+function apriSketchFoto(i){ Schizzo.apriFoto(i); }
+function chiudiSketch(){ Schizzo.chiudi(); }
+function salvaSketch(){ Schizzo.salva(); }
 
 // ── FASE 2: SCHEDA DI SVILUPPO (solo admin) ──
 function isAdmin(){
