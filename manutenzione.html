@@ -201,7 +201,11 @@ async function eseguiDiagnosi(){
 
   // Scrittura: riscrive lo stesso contenuto, nessuna modifica ai dati
   if(letturaOk && Array.isArray(remoto)){
-    const rs = await db.from('dati').upsert({chiave:RPT_KEY, valore:remoto, ts:new Date().toISOString()}, {onConflict:'chiave'});
+    // Unione vuota fatta dal server (unisci_record): prova la scrittura senza toccare
+    // i dati e senza rischiare di cancellare un rapportino salvato nel frattempo
+    let rs = await db.rpc('unisci_record', {p_chiave:RPT_KEY, p_record:[]});
+    if(rs.error && (rs.error.code === 'PGRST202' || rs.error.code === '42883'))
+      rs = await db.from('dati').upsert({chiave:RPT_KEY, valore:remoto, ts:new Date().toISOString()}, {onConflict:'chiave'});
     if(rs.error){
       html += riga('Scrittura sul server', 'BLOCCATA', 'ko');
       log('Scrittura rifiutata: ' + rs.error.code + ' ' + rs.error.message);
@@ -264,10 +268,15 @@ async function sincronizza(){
   const locali = rapportiLocali();
   const idRemoti = new Set(remoto.map(r=>r.id));
   const extra = locali.filter(r => !idRemoti.has(r.id));
-  const unione = [...remoto, ...extra];
+  let unione = [...remoto, ...extra];
 
-  const scrittura = await db.from('dati')
-    .upsert({chiave:RPT_KEY, valore:unione, ts:new Date().toISOString()}, {onConflict:'chiave'});
+  // Solo i rapportini mancanti, uniti dal server in un solo passo (unisci_record);
+  // se la funzione non c'e' ancora, la riscrittura di prima
+  let scrittura = await db.rpc('unisci_record', {p_chiave:RPT_KEY, p_record:extra});
+  if(scrittura.error && (scrittura.error.code === 'PGRST202' || scrittura.error.code === '42883'))
+    scrittura = await db.from('dati')
+      .upsert({chiave:RPT_KEY, valore:unione, ts:new Date().toISOString()}, {onConflict:'chiave'});
+  else if(!scrittura.error && Array.isArray(scrittura.data)) unione = scrittura.data;
   if(scrittura.error){
     g('box-sync').innerHTML = riga('Sincronizzazione', 'scrittura rifiutata', 'ko') +
       '<div class="hint">Il server non accetta le scritture da questo account. Il problema e\' lato server, i dati restano al sicuro sul telefono e nel backup.</div>';
