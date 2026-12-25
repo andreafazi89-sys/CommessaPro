@@ -246,8 +246,11 @@ async function forcSync(){
   toast('🔄 Sincronizzazione...','inf');
   if(!db)return;
   try{
-    await allinea(CANT_KEY);
+    // Operai: prima le voci SAL rimaste sul telefono (svuota la loro coda di
+    // cantieri_v1, che il server non accetterebbe), poi l'allineamento
     await recuperaSalOperaio();
+    await allinea(CANT_KEY);
+    applicaCodaLocale();
     renderLista();
     if(currentCantId&&g('view-sal')&&g('view-sal').classList.contains('active')){ const c=getCantieri().find(x=>x.id===currentCantId); if(c) renderStorico(c); }
     toast(getCodaSal().length?'⚠️ Alcuni SAL sono ancora solo sul telefono':'✓ Sincronizzato',getCodaSal().length?'err':'ok');
