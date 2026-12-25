@@ -247,8 +247,10 @@ async function forcSync(){
   if(!db)return;
   try{
     await allinea(CANT_KEY);
+    await recuperaSalOperaio();
     renderLista();
-    toast('✓ Sincronizzato','ok');
+    if(currentCantId&&g('view-sal')&&g('view-sal').classList.contains('active')){ const c=getCantieri().find(x=>x.id===currentCantId); if(c) renderStorico(c); }
+    toast(getCodaSal().length?'⚠️ Alcuni SAL sono ancora solo sul telefono':'✓ Sincronizzato',getCodaSal().length?'err':'ok');
   }catch(e){toast('Sync ok','inf');}
 }
 
@@ -361,6 +363,68 @@ function isAdmin(){ const r=ruoloUtente(); return r==='admin'||r==='direzione'; 
 function solaLettura(){ return ruoloUtente()==='ufficio'||(getUser().permessi||{}).sal==='readonly'; }
 // Eliminare foto SAL (e interi aggiornamenti SAL, che le cancellano) e riservato al solo admin.
 function puoEliminareFoto(){ return ruoloUtente()==='admin'; }
+
+// ── SAL DEGLI OPERAI ──
+// Gli operai non possono scrivere cantieri_v1: la voce SAL nuova (data, %, descrizione)
+// passa dalla funzione del server aggiungi_sal_operaio, che aggiunge solo quella voce.
+// Se il server non risponde la voce resta in coda sul telefono e riparte da sola.
+const SAL_OP_CODA='cp_pending_sal_operaio';
+function isOperaio(){ return ruoloUtente()==='operaio'; }
+function getCodaSal(){ try{ return JSON.parse(localStorage.getItem(SAL_OP_CODA))||[]; }catch{ return []; } }
+function setCodaSal(l){ if(l.length) localStorage.setItem(SAL_OP_CODA,JSON.stringify(l)); else localStorage.removeItem(SAL_OP_CODA); }
+async function inviaSalOperaio(cantiereId, voce){
+  if(!db) return false;
+  try{
+    const {data:s}=await db.auth.getSession();
+    if(!s||!s.session) return false;
+    const {data,error}=await db.rpc('aggiungi_sal_operaio',{p_cantiere_id:cantiereId,p_sal:voce});
+    if(error){ console.error('aggiungi_sal_operaio',error); return false; }
+    return data==='ok'||data==='esiste';
+  }catch(e){ console.error('aggiungi_sal_operaio',e); return false; }
+}
+// Rimette nella copia locale le voci ancora in coda, cosi' l'operaio continua a vederle
+function applicaCodaLocale(){
+  const coda=getCodaSal(); if(!coda.length) return;
+  const lista=getCantieri();
+  const toccati=[];
+  coda.forEach(({cantiereId,voce})=>{
+    const c=lista.find(x=>x.id===cantiereId); if(!c) return;
+    c.sal=c.sal||[];
+    if(!c.sal.some(x=>x.id===voce.id)){ c.sal.unshift(voce); toccati.push(c); }
+  });
+  if(toccati.length) scriviLocale(CANT_KEY,toccati);
+}
+// Invia la coda e recupera le voci rimaste sul telefono prima di questa correzione
+// (finite nella coda generica di cantieri_v1, che per un operaio non parte mai).
+// Delle voci vecchie si recuperano solo quelle con foto caricate da questo utente e
+// non eliminate: una voce tolta dall'admin non torna indietro.
+async function recuperaSalOperaio(){
+  if(!isOperaio()||!db) return;
+  const coda=getCodaSal();
+  const vecchi=getPending(CANT_KEY);
+  if(vecchi.length){
+    const {data:sess}=await db.auth.getSession();
+    const uid=sess&&sess.session&&sess.session.user&&sess.session.user.id;
+    const srv=await db.from('dati').select('valore').eq('chiave',CANT_KEY).maybeSingle();
+    const mie=uid?await db.from('sal_foto').select('cantiere_id,sal_id').eq('uploaded_by',uid).eq('eliminato',false):{error:true};
+    if(!srv.error&&!mie.error){
+      const conFoto=new Set((mie.data||[]).map(r=>r.cantiere_id+'|'+r.sal_id));
+      const sulServer=new Set();
+      ((srv.data&&srv.data.valore)||[]).forEach(c=>(c.sal||[]).forEach(x=>sulServer.add(c.id+'|'+x.id)));
+      vecchi.forEach(c=>(c.sal||[]).forEach(x=>{
+        const k=c.id+'|'+x.id;
+        if(x&&x.id&&x.desc&&conFoto.has(k)&&!sulServer.has(k)&&!coda.some(q=>q.cantiereId===c.id&&q.voce.id===x.id))
+          coda.push({cantiereId:c.id,voce:{id:x.id,data:x.data,perc:x.perc||'',desc:x.desc}});
+      }));
+      svuotaPending(CANT_KEY);
+    }
+  }
+  const resta=[];
+  for(const q of coda){ if(!(await inviaSalOperaio(q.cantiereId,q.voce))) resta.push(q); }
+  setCodaSal(resta);
+  if(coda.length&&!resta.length) await allinea(CANT_KEY);
+  applicaCodaLocale();
+}
 
 // ── STORAGE + sal_foto ──
 function fotoPublicUrl(path){ if(!db||!path) return ''; return db.storage.from('Foto').getPublicUrl(path).data.publicUrl; }
@@ -610,20 +674,28 @@ async function salvaEntrata(){
       lista[idx].sal[i].data=gv('sal-data')||lista[idx].sal[i].data;
       lista[idx].sal[i].perc=gv('sal-perc');
       lista[idx].sal[i].desc=desc;
-      await salvaRecord(CANT_KEY,[lista[idx]]);
-    }
-    toast('✅ Aggiornato','ok');
+      if(await salvaRecord(CANT_KEY,[lista[idx]])) toast('✅ Aggiornato','ok');
+    } else toast('✅ Aggiornato','ok');
   } else {
     const desc=gv('sal-desc'); if(!desc){ toast('Inserisci una descrizione','err'); return; }
-    lista[idx].sal.unshift({
+    const voce={
       id: formSalId,
       data: gv('sal-data')||new Date().toISOString().split('T')[0],
       perc: gv('sal-perc'),
       desc,
       foto: []
-    });
-    await salvaRecord(CANT_KEY,[lista[idx]]);
-    toast('✅ SAL salvato','ok');
+    };
+    lista[idx].sal.unshift(voce);
+    if(isOperaio()){
+      scriviLocale(CANT_KEY,[lista[idx]]);
+      if(await inviaSalOperaio(currentCantId,{id:voce.id,data:voce.data,perc:voce.perc,desc:voce.desc})){
+        await allinea(CANT_KEY); applicaCodaLocale();
+        toast('✅ SAL salvato','ok');
+      } else {
+        setCodaSal([...getCodaSal(),{cantiereId:currentCantId,voce:{id:voce.id,data:voce.data,perc:voce.perc,desc:voce.desc}}]);
+        toast('⚠️ SAL salvato solo sul telefono: parte da solo appena c\'e\' linea','err');
+      }
+    } else if(await salvaRecord(CANT_KEY,[lista[idx]])) toast('✅ SAL salvato','ok');
   }
   g('sal-form').style.display='none';
   fotoForm.forEach(f=>{ try{URL.revokeObjectURL(f.previewUrl);}catch(_){} });
@@ -632,10 +704,29 @@ async function salvaEntrata(){
   renderStorico(lista[idx]);
 }
 
+// Foto caricate su un SAL la cui voce non e' mai arrivata sul server (prima della
+// correzione del 25/12/2026 succedeva agli operai): si mostrano a parte, cosi' non
+// restano invisibili. Raggruppate per SAL, con chi le ha caricate e la data.
+function htmlFotoOrfane(c){
+  if(isOperaio()) return '';
+  const ids=new Set((c.sal||[]).map(s=>s.id));
+  const orfane=(fotoRemoteByCant[c.id]||[]).filter(x=>!ids.has(x.sal_id));
+  if(!orfane.length) return '';
+  const gruppi={};
+  orfane.forEach(x=>(gruppi[x.sal_id]=gruppi[x.sal_id]||[]).push(x));
+  return Object.values(gruppi).map(ff=>{
+    const d=new Date(ff[0].data_caricamento).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'});
+    const chi=[...new Set(ff.map(x=>x.uploaded_by_nome).filter(Boolean))].join(', ')||'?';
+    return `<div class="sal-entry">
+      <div class="sal-header"><div><div class="sal-data">Foto senza aggiornamento SAL</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${ff.length} foto di ${esc(chi)} del ${d}: la descrizione non e' arrivata al server</div></div></div>
+      <div class="sal-foto-grid">${ff.map(x=>`<div class="sal-foto-item"><img src="${x.url}" loading="lazy"></div>`).join('')}</div>
+    </div>`;
+  }).join('');
+}
 function renderStorico(c){
   const el=g('sal-storico'); const sal=c.sal||[];
   g('btn-nuovo-sal').style.display=solaLettura()?'none':'';
-  if(!sal.length){ el.innerHTML=`<div class="empty-state"><div class="empty-icon">📷</div><div class="empty-txt">Nessun aggiornamento</div><div style="font-size:13px;color:var(--muted)">Premi "+ Nuovo" per aggiungere il primo SAL</div></div>`; return; }
+  if(!sal.length){ el.innerHTML=htmlFotoOrfane(c)+`<div class="empty-state"><div class="empty-icon">📷</div><div class="empty-txt">Nessun aggiornamento</div><div style="font-size:13px;color:var(--muted)">Premi "+ Nuovo" per aggiungere il primo SAL</div></div>`; return; }
   const remote=fotoRemoteByCant[c.id]||[];
   const admin=isAdmin();
   el.innerHTML=sal.map(s=>{
@@ -657,7 +748,7 @@ function renderStorico(c){
       <div class="sal-desc">${s.desc||''}</div>
       ${fotoHtml}
     </div>`;
-  }).join('');
+  }).join('')+htmlFotoOrfane(c);
 }
 
 async function delSAL(cantId, salId){
