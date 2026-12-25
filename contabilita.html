@@ -186,6 +186,11 @@ async function unisciSulServer(k, records){
 }
 async function salvaRecord(k, records){
   if(!Array.isArray(records) || !records.length) return true;
+  // Regola 1 (dati economici mai agli operai): preventivo, tariffa e costi finivano
+  // nei record di cantieri_v1, che gli operai leggono per i rapportini. Finche' la
+  // Contabilita' non ha una tabella riservata, qui non si salva nulla.
+  avvisoSync('Contabilita\' sospesa: i dati economici non si salvano nell\'elenco cantieri, letto anche dagli operai');
+  return false;
   scriviLocale(k, records);
   if(!db){ aggiungiPending(k, records); avvisoSync('Salvato sul dispositivo, non ancora sincronizzato'); return false; }
   const srv = await unisciSulServer(k, [...getPending(k), ...records]);
