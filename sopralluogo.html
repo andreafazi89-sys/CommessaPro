@@ -145,8 +145,8 @@ input[type="file"]{display:none;}
         <button class="btn-top" onclick="apriMenuLista(event)" title="Altre azioni" aria-label="Altre azioni" style="font-size:20px;line-height:1">⋯</button>
         <div class="menu-pop" id="menu-lista">
           <button onclick="chiudiMenuLista();forcSync()">🔄 Sincronizza</button>
-          <button onclick="chiudiMenuLista();document.getElementById('import-input').click()">📥 Ripristina da backup</button>
-          <button onclick="chiudiMenuLista();esportaDati()">📤 Esporta dati</button>
+          <button class="solo-admin" onclick="chiudiMenuLista();document.getElementById('import-input').click()">📥 Ripristina da backup</button>
+          <button class="solo-admin" onclick="chiudiMenuLista();esportaDati()">📤 Esporta dati</button>
         </div>
       </div>
       <button class="btn-top pri" onclick="nuovoSopralluogo()">+ Nuovo</button>
@@ -513,27 +513,6 @@ async function salvaSopralluogo(rec){
   scriviLocale(LIST_KEY, [rec]);
   return ok;
 }
-function salveLista(l){
-  localStorage.setItem(LIST_KEY,JSON.stringify(l));
-  exportAutoDebounced();
-  // FIX: d'ora in poi foto e note vocali vengono salvate SU SUPABASE come URL (non base64).
-  // Quindi il record è leggero anche se ha foto. Non svuotiamo più nulla.
-  // Però se c'è ancora qualche foto base64 vecchia (data:image/...), la rimuoviamo
-  // prima del sync per evitare payload giganti.
-  const lLight = l.map(s => {
-    const fotoOk = (s.foto || []).filter(f => {
-      const u = f?.url || '';
-      return typeof u === 'string' && u.startsWith('http'); // tiene solo URL cloud
-    });
-    const noteOk = (s.noteVocali || []).filter(n => {
-      const u = n?.url || n?.b64 || '';
-      return typeof u === 'string' && u.startsWith('http');
-    });
-    return {...s, foto: fotoOk, noteVocali: noteOk};
-  });
-  dbSalva(LIST_KEY, lLight);
-}
-
 let mostraArchiviati=false;
 function toggleArchiviati(){ mostraArchiviati=!mostraArchiviati; renderLista(); }
 function ordinaPerCommessa(a,b){
@@ -1726,6 +1705,7 @@ async function esportaPdf(){
 
 // ── EXPORT / IMPORT ──
 function esportaDati(){
+  if(!isAdmin()){ toast('Operazione riservata all\'amministratore','err'); return; }
   const note=JSON.parse(localStorage.getItem('note_v1')||'[]');
   const dati={versione:'1.0',data:new Date().toISOString(),sopralluoghi:getLista(),cantieri:getCantieri(),note};
   const blob=new Blob([JSON.stringify(dati,null,2)],{type:'application/json'});
@@ -1737,32 +1717,26 @@ function esportaDati(){
 
 function leggiImport(input){
   const file=input.files[0]; if(!file) return;
+  if(!isAdmin()){ toast('Operazione riservata all\'amministratore','err'); input.value=''; return; }
   const reader=new FileReader();
-  reader.onload=e=>{
+  reader.onload=async e=>{
     try{
       const dati=JSON.parse(e.target.result);
       if(!dati.sopralluoghi&&!dati.cantieri) throw new Error('File non valido');
       const nSop=(dati.sopralluoghi||[]).length, nCant=(dati.cantieri||[]).length;
-      if(!confirm(`Trovati nel backup:\n- ${nSop} sopralluoghi\n- ${nCant} cantieri\n\nVuoi ripristinare?`)) return;
-      if(dati.sopralluoghi&&dati.sopralluoghi.length>0){
-        const esist=getLista(); const ids=new Set(esist.map(s=>s.id));
-        const nuovi=dati.sopralluoghi.filter(s=>!ids.has(s.id));
-        const aggiornati=esist.map(s=>{const b=dati.sopralluoghi.find(x=>x.id===s.id);return b||s;});
-        salveLista([...nuovi,...aggiornati]);
-      }
-      if(dati.cantieri&&dati.cantieri.length>0){
-        const ce=getCantieri(); const ci=new Set(ce.map(c=>c.id));
-        const nc=dati.cantieri.filter(c=>!ci.has(c.id));
-        const ac=ce.map(c=>{const b=dati.cantieri.find(x=>x.id===c.id);return b||c;});
-        const lc=[...nc,...ac]; salvaCantieriSicuro(lc);
-      }
-      if(dati.note&&dati.note.length>0){
-        const ne=JSON.parse(localStorage.getItem('note_v1')||'[]'); const ni=new Set(ne.map(n=>n.id));
-        const nn=dati.note.filter(n=>!ni.has(n.id));
-        const nl=[...nn,...ne]; localStorage.setItem('note_v1',JSON.stringify(nl)); dbSalva('note_v1',nl);
+      if(!confirm(`Trovati nel backup:\n- ${nSop} sopralluoghi\n- ${nCant} cantieri\n\nI record del backup sostituiscono quelli con lo stesso id, gli altri restano come sono. Vuoi ripristinare?`)) return;
+      // Sul server vanno SOLO i record del file (salvaRecord): mai l'elenco intero
+      let ok=true;
+      const conId=l=>(l||[]).filter(x=>x&&x.id);
+      if(nSop) ok=(await salvaRecord(LIST_KEY, conId(dati.sopralluoghi).map(alleggerisci)))&&ok;
+      if(nCant) ok=(await salvaCantieriSicuro(conId(dati.cantieri)))&&ok;
+      if(dati.note&&dati.note.length){
+        const ni=new Set(JSON.parse(localStorage.getItem('note_v1')||'[]').map(n=>n.id));
+        const nn=conId(dati.note).filter(n=>!ni.has(n.id));
+        if(nn.length) ok=(await salvaRecord('note_v1', nn))&&ok;
       }
       renderLista();
-      toast(`✅ Ripristinati ${nSop} sopralluoghi e ${nCant} cantieri`,'ok');
+      if(ok) toast(`✅ Ripristinati ${nSop} sopralluoghi e ${nCant} cantieri`,'ok');
     }catch(err){toast('Errore: '+err.message,'err');}
   };
   reader.readAsText(file); input.value='';
@@ -2052,6 +2026,8 @@ async function tentaExportAuto(){
 
 // ── INIT ──
 initDB();
+// Ripristina da backup ed Esporta dati: solo admin
+if(!isAdmin()) document.querySelectorAll('.solo-admin').forEach(b=>b.style.display='none');
 renderLista();
 mostraOnboarding();
 // Sync da Supabase in background
