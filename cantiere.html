@@ -495,6 +495,29 @@ function personeRapporto(r){
   return [...new Set([op, ...col].filter(Boolean))];
 }
 
+// Ore di ogni persona per giorno su un cantiere, con la stessa regola del Riepilogo
+// mese dei Rapportini: chi quel giorno ha il suo rapportino conta solo quello; chi e'
+// solo citato come collega conta le ore del rapportino piu' lungo che lo cita
+// (due colleghi che citano la stessa persona non raddoppiano le sue ore).
+// Restituisce [{p, data, ore}].
+function orePersoneCantiere(cantiereId){
+  const tutti = getRapporti();
+  const proprio = new Set(tutti.map(r => nomeOperaio(r.operaio) + '|' + r.data));
+  const m = new Map();
+  tutti.filter(r => r.cantiereId === cantiereId).forEach(r => {
+    const ore = parseFloat(r.ore) || 0;
+    const op = nomeOperaio(r.operaio);
+    if(op){ const k = op + '|' + r.data; const x = m.get(k) || {p:op, data:r.data, ore:0}; x.ore += ore; m.set(k, x); }
+    personeRapporto(r).slice(op ? 1 : 0).forEach(p => {
+      const k = p + '|' + r.data;
+      if(proprio.has(k)) return;
+      const x = m.get(k) || {p, data:r.data, ore:0};
+      x.ore = Math.max(x.ore, ore); m.set(k, x);
+    });
+  });
+  return [...m.values()];
+}
+
 // Riepilogo ore del cantiere, sempre ricalcolato dai rapportini
 function renderOre(){
   const el = g('ore-riep');
@@ -502,16 +525,13 @@ function renderOre(){
   if(!rpt.length){ el.innerHTML = '<div class="vuoto">Nessun rapportino su questo cantiere</div>'; return; }
   const perOp = {}, perMese = {};
   let tot = 0;
-  rpt.forEach(r => {
-    const ore = parseFloat(r.ore) || 0;
-    const ym = (r.data || '').slice(0, 7);
-    personeRapporto(r).forEach(p => {
-      const x = perOp[p] = perOp[p] || {ore:0, giorni:new Set()};
-      x.ore += ore; x.giorni.add(r.data);
-      const m = perMese[ym] = perMese[ym] || {ore:0, giorni:new Set()};
-      m.ore += ore; m.giorni.add(r.data);
-      tot += ore;
-    });
+  orePersoneCantiere(currentCant.id).forEach(({p, data, ore}) => {
+    const ym = (data || '').slice(0, 7);
+    const x = perOp[p] = perOp[p] || {ore:0, giorni:new Set()};
+    x.ore += ore; x.giorni.add(data);
+    const m = perMese[ym] = perMese[ym] || {ore:0, giorni:new Set()};
+    m.ore += ore; m.giorni.add(data);
+    tot += ore;
   });
   const giorni = new Set(rpt.map(r => r.data)).size;
   const ops = Object.entries(perOp).sort((a, b) => b[1].ore - a[1].ore || a[0].localeCompare(b[0], 'it'));
@@ -549,12 +569,15 @@ function renderDiario(){
   }
   const perMese = {};
   giornate.forEach(gr => (perMese[gr.data.slice(0, 7)] = perMese[gr.data.slice(0, 7)] || []).push(gr));
+  // Ore per giorno con la stessa regola del riquadro Ore lavorate
+  const orePerGiorno = {};
+  orePersoneCantiere(currentCant.id).forEach(x => { orePerGiorno[x.data] = (orePerGiorno[x.data] || 0) + x.ore; });
   el.innerHTML = Object.keys(perMese).sort().reverse().map(ym => {
     const gg = perMese[ym];
-    const oreMese = gg.reduce((s, gr) => s + gr.record.reduce((t, r) => t + (parseFloat(r.ore) || 0) * personeRapporto(r).length, 0), 0);
+    const oreMese = gg.reduce((s, gr) => s + (orePerGiorno[gr.data] || 0), 0);
     const giorniHtml = gg.map(gr => {
       const persone = new Set(gr.record.flatMap(personeRapporto));
-      const oreGiorno = gr.record.reduce((t, r) => t + (parseFloat(r.ore) || 0) * personeRapporto(r).length, 0);
+      const oreGiorno = orePerGiorno[gr.data] || 0;
       // Riga per ogni contributo individuale (con bottone 📥 rapportino personale)
       const righe = gr.record.map(r => {
         const col = personeRapporto(r).slice(1);
