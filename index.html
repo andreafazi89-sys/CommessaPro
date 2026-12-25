@@ -469,12 +469,22 @@ function aggiornaRiepilogo(){
   document.getElementById('st-ore').textContent=ore+'h';
 }
 
+// Gli operai non usano Sopralluogo, Rubrica e Note: sul loro telefono non devono
+// restare copie di quei dati (clienti, telefoni, schede di sviluppo). Dal
+// 25/12/2026 il server non li manda piu' agli operai; qui si tolgono le copie vecchie.
+function pulisciDatiNonOperai(){
+  if((getUser()?.ruolo||'').toLowerCase()!=='operaio')return;
+  ['sopralluoghi_v3','rubrica_v1','note_v1','cp_pending_sopralluoghi_v3','cp_pending_rubrica_v1','cp_pending_note_v1']
+    .forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
+}
 async function syncData(){
   if(!db)return;
+  pulisciDatiNonOperai();
+  const operaio=(getUser()?.ruolo||'').toLowerCase()==='operaio';
   try{
     const [rc,rs]=await Promise.all([
       db.from('dati').select('valore').eq('chiave','cantieri_v1').maybeSingle(),
-      db.from('dati').select('valore').eq('chiave','sopralluoghi_v3').maybeSingle()
+      operaio?Promise.resolve({data:null}):db.from('dati').select('valore').eq('chiave','sopralluoghi_v3').maybeSingle()
     ]);
     if(rc.data?.valore?.length>0){const l=getCantieri(),ids=new Set(rc.data.valore.map(x=>x.id)),ex=l.filter(x=>!ids.has(x.id));localStorage.setItem('cantieri_v1',JSON.stringify([...rc.data.valore,...ex]));}
     if(rs.data?.valore?.length>0){const l=getSopralluoghi(),ids=new Set(rs.data.valore.map(x=>x.id)),ex=l.filter(x=>!ids.has(x.id));localStorage.setItem('sopralluoghi_v3',JSON.stringify([...rs.data.valore,...ex]));}
