@@ -139,10 +139,32 @@ function scriviLocale(k, records){
   records.forEach(r => m.set(r.id, r));
   localStorage.setItem(k, JSON.stringify([...m.values()]));
 }
+// Unione sul server in un solo passo (funzione unisci_record): due telefoni che
+// salvano nello stesso istante non si cancellano piu' i record a vicenda.
+// {ok, valore} = fatto; {errore} = rifiutato dal server; {} = funzione non ancora
+// presente o sessione assente: si usa il salvataggio di prima (lettura + riscrittura).
+async function unisciSulServer(k, records){
+  if(!db || !records.length) return {};
+  try{
+    const { data:s } = await db.auth.getSession();
+    if(!s || !s.session) return {};
+    const m = new Map(records.map(r => [r.id, r]));
+    const { data, error } = await db.rpc('unisci_record', { p_chiave:k, p_record:[...m.values()] });
+    if(error){
+      if(error.code === 'PGRST202' || error.code === '42883') return {};
+      console.error('unisci_record', k, error);
+      return { errore: error.message || 'errore del server' };
+    }
+    return Array.isArray(data) ? { ok:true, valore:data } : {};
+  }catch(e){ console.error('unisci_record', k, e); return {}; }
+}
 async function salvaRecord(k, records){
   if(!Array.isArray(records) || !records.length) return true;
   scriviLocale(k, records);
   if(!db){ aggiungiPending(k, records); toast('⚠️ Salvato sul dispositivo, non ancora sincronizzato','err'); return false; }
+  const srv = await unisciSulServer(k, [...getPending(k), ...records]);
+  if(srv.ok){ svuotaPending(k); localStorage.setItem(k, JSON.stringify(srv.valore)); if(typeof nascondiBanner === 'function') nascondiBanner(); return true; }
+  if(srv.errore){ aggiungiPending(k, records); toast('⚠️ Non sincronizzato: ' + srv.errore,'err'); return false; }
   const { data, error } = await db.from('dati').select('valore').eq('chiave', k).maybeSingle();
   if(error){
     console.error('salvaRecord lettura', k, error);
@@ -173,8 +195,9 @@ async function allinea(k){
   const finale = [...m.values()];
   localStorage.setItem(k, JSON.stringify(finale));
   if(pend.length){
-    const ok = await dbSalva(k, finale);
-    if(ok) svuotaPending(k);
+    const srv = await unisciSulServer(k, pend);
+    if(srv.ok) svuotaPending(k);
+    else if(!srv.errore){ const ok = await dbSalva(k, finale); if(ok) svuotaPending(k); }
   }
   return true;
 }

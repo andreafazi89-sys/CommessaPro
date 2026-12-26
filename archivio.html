@@ -97,9 +97,31 @@ async function dbSalva(k, v){
 
 // ── SINCRONIZZAZIONE: scrittura chirurgica ──
 // La versione del server e' la base: si applicano solo i record toccati qui.
+// Unione sul server in un solo passo (funzione unisci_record): due telefoni che
+// salvano nello stesso istante non si cancellano piu' i record a vicenda.
+// {ok, valore} = fatto; {errore} = rifiutato dal server; {} = funzione non ancora
+// presente o sessione assente: si usa il salvataggio di prima (lettura + riscrittura).
+async function unisciSulServer(k, records){
+  if(!db || !records.length) return {};
+  try{
+    const { data:s } = await db.auth.getSession();
+    if(!s || !s.session) return {};
+    const m = new Map(records.map(r => [r.id, r]));
+    const { data, error } = await db.rpc('unisci_record', { p_chiave:k, p_record:[...m.values()] });
+    if(error){
+      if(error.code === 'PGRST202' || error.code === '42883') return {};
+      console.error('unisci_record', k, error);
+      return { errore: error.message || 'errore del server' };
+    }
+    return Array.isArray(data) ? { ok:true, valore:data } : {};
+  }catch(e){ console.error('unisci_record', k, e); return {}; }
+}
 async function salvaRecord(k, records){
   if(!Array.isArray(records) || !records.length) return true;
   if(!db){ avvisoSync('Server non raggiungibile'); return false; }
+  const srv = await unisciSulServer(k, records);
+  if(srv.ok){ localStorage.setItem(k, JSON.stringify(srv.valore)); return true; }
+  if(srv.errore){ avvisoSync('Non sincronizzato: ' + srv.errore); return false; }
   const { data, error } = await db.from('dati').select('valore').eq('chiave', k).maybeSingle();
   if(error){ console.error('salvaRecord', k, error); avvisoSync('Non sincronizzato: ' + error.message); return false; }
   const base = (data && Array.isArray(data.valore)) ? data.valore : [];

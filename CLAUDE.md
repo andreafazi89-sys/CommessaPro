@@ -147,6 +147,15 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
 - Il ruolo in `cp_user` viene riletto da `utenti` all'apertura della Home.
 - Sul DB: vincolo `utenti_ruolo_valido` sui quattro ruoli; `dati` scrivibile
   da admin, direzione e ufficio, gli operai scrivono solo `rapporti_v1`.
+  Dal 25/12/2026 gli operai LEGGONO solo `rapporti_v1`, `cantieri_v1` e
+  `subappaltatori_v1` (il resto di `dati` no: rubrica, sopralluoghi, note, backup),
+  e nel bucket Foto caricano soltanto (cancellare/sovrascrivere: admin, direzione,
+  ufficio). Le voci SAL degli operai passano dalla funzione `aggiungi_sal_operaio`
+  (aggiunge solo una voce nuova a un cantiere, con `autore`); se manca la linea
+  restano in `cp_pending_sal_operaio` sul telefono. In SAL le foto senza voce
+  compaiono a parte ("Foto senza aggiornamento SAL") per chi non e' operaio.
+  `cantieri_v1` lo leggono gli operai: mai dati economici li' dentro (per questo
+  la Contabilita' non salva piu').
 - Utente disattivato (`utenti.attivo = false`, dal 21/10/2026): nessun permesso
   sul DB anche con la sessione aperta. `mio_ruolo()` non restituisce il ruolo e
   `utente_attivo()` e' falso: niente lettura/scrittura su `dati`, `sal_foto` e
@@ -207,7 +216,11 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
 - `dati` e' una tabella chiave/valore: ogni chiave contiene un array intero.
   Non scrivere MAI l'array locale sopra quello del server.
 - Ogni modifica passa da `salvaRecord(chiave, records)`: rilegge la versione
-  remota, applica SOLO i record appena toccati, riscrive. Per allineare la copia
+  remota, applica SOLO i record appena toccati, riscrive.
+  Dal 25/12/2026 l'unione la fa il server in un solo passo con la funzione
+  `unisci_record(p_chiave, p_record)` (SECURITY INVOKER, valgono le policy), cosi'
+  due salvataggi nello stesso istante non si cancellano a vicenda. Se la funzione
+  non risponde (PGRST202) le pagine usano ancora lettura + riscrittura. Per allineare la copia
   locale si usa `allinea(chiave)`, che tiene la versione del server e riapplica
   la coda offline (`cp_pending_<chiave>`).
 - Le cancellazioni sono marcature `eliminato:true` con `timestamp` aggiornato,

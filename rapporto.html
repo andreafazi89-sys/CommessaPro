@@ -25,7 +25,7 @@ html,body{font-family:'Epilogue',sans-serif;background:var(--bg);color:var(--whi
 .sec-title{font-family:'Syne',sans-serif;font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--sand);margin-bottom:14px;display:flex;align-items:center;gap:8px;}
 .sec-icon{width:28px;height:28px;background:var(--brick-dim);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
 .fg{margin-bottom:12px;}.fg:last-child{margin-bottom:0;}
-label{display:block;font-size:11px;font-weight:500;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:5px;}
+label{display:block;font-size:12px;font-weight:500;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:5px;}
 input,textarea,select{width:100%;padding:13px 14px;background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--r-sm);color:var(--white);font-family:'Epilogue',sans-serif;font-size:16px;outline:none;-webkit-appearance:none;}
 input:focus,textarea:focus,select:focus{border-color:var(--brick);}
 input::placeholder,textarea::placeholder{color:var(--muted);}
@@ -58,7 +58,7 @@ textarea{resize:none;min-height:70px;line-height:1.5;}
 .cant-sheet-head button{background:none;border:none;font-size:24px;color:var(--muted);cursor:pointer;width:44px;height:44px;}
 .cant-sheet-list{overflow-y:auto;padding:8px 12px 16px;}
 .cant-opt{display:block;width:100%;text-align:left;padding:13px 14px;min-height:56px;margin-bottom:6px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r-sm);cursor:pointer;font-family:'Epilogue',sans-serif;color:var(--white);}
-.cant-gruppo{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:12px 4px 6px;}
+.cant-gruppo{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:12px 4px 6px;}
 .cant-opt.sel{border-color:var(--brick);background:var(--brick-dim);}
 .empty-icon{font-size:48px;margin-bottom:12px;}
 .empty-txt{font-size:15px;font-weight:500;color:var(--sand);margin-bottom:6px;}
@@ -91,7 +91,7 @@ textarea{resize:none;min-height:70px;line-height:1.5;}
 .report-frame{flex:1;border:none;width:100%;background:#fff;}
 /* Riga cantiere nel form (multi-riga) */
 .riga-cant{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;margin-bottom:10px;position:relative;}
-.riga-cant .rc-num{position:absolute;top:10px;right:48px;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:1px;}
+.riga-cant .rc-num{position:absolute;top:10px;right:48px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:1px;}
 .riga-cant .rc-del{position:absolute;top:6px;right:6px;background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:4px 8px;}
 .btn-add-riga{width:100%;padding:12px;background:transparent;color:var(--brick);border:2px dashed var(--brick);border-radius:var(--r-sm);font-family:Epilogue,sans-serif;font-size:13px;font-weight:600;cursor:pointer;margin-top:6px;}
 /* Chip colleghi (per riga) — stesso pattern di cantiere.html */
@@ -399,10 +399,32 @@ function scriviLocale(k, records){
   localStorage.setItem(k, JSON.stringify([...m.values()]));
 }
 function marcaEliminato(rec){ return {...rec, eliminato:true, timestamp:new Date().toISOString()}; }
+// Unione sul server in un solo passo (funzione unisci_record): due telefoni che
+// salvano nello stesso istante non si cancellano piu' i record a vicenda.
+// {ok, valore} = fatto; {errore} = rifiutato dal server; {} = funzione non ancora
+// presente o sessione assente: si usa il salvataggio di prima (lettura + riscrittura).
+async function unisciSulServer(k, records){
+  if(!db || !records.length) return {};
+  try{
+    const { data:s } = await db.auth.getSession();
+    if(!s || !s.session) return {};
+    const m = new Map(records.map(r => [r.id, r]));
+    const { data, error } = await db.rpc('unisci_record', { p_chiave:k, p_record:[...m.values()] });
+    if(error){
+      if(error.code === 'PGRST202' || error.code === '42883') return {};
+      console.error('unisci_record', k, error);
+      return { errore: error.message || 'errore del server' };
+    }
+    return Array.isArray(data) ? { ok:true, valore:data } : {};
+  }catch(e){ console.error('unisci_record', k, e); return {}; }
+}
 async function salvaRecord(k, records){
   if(!Array.isArray(records) || !records.length) return true;
   scriviLocale(k, records);
   if(!db){ aggiungiPending(k, records); __toastErr('Salvato sul dispositivo, non ancora sincronizzato'); return false; }
+  const srv = await unisciSulServer(k, [...getPending(k), ...records]);
+  if(srv.ok){ svuotaPending(k); localStorage.setItem(k, JSON.stringify(srv.valore)); if(typeof nascondiBanner === 'function') nascondiBanner(); return true; }
+  if(srv.errore){ aggiungiPending(k, records); __toastErr('Non sincronizzato: ' + srv.errore); return false; }
   const { data, error } = await db.from('dati').select('valore').eq('chiave', k).maybeSingle();
   if(error){
     console.error('salvaRecord lettura', k, error);
@@ -433,8 +455,9 @@ async function allinea(k){
   const finale = [...m.values()];
   localStorage.setItem(k, JSON.stringify(finale));
   if(pend.length){
-    const ok = await dbSalva(k, finale);
-    if(ok) svuotaPending(k);
+    const srv = await unisciSulServer(k, pend);
+    if(srv.ok) svuotaPending(k);
+    else if(!srv.errore){ const ok = await dbSalva(k, finale); if(ok) svuotaPending(k); }
   }
   return true;
 }
