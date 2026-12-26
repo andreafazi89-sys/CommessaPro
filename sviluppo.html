@@ -95,6 +95,62 @@ const SUPA_KEY = 'sb_publishable_zFgRrNrmYSORug8N06heow_6vjl0fhH';
 const LIST_KEY = 'sopralluoghi_v3';
 let db = null;
 function initDB(){ if(window.supabase) db = window.supabase.createClient(SUPA_URL, SUPA_KEY); }
+// ── FOTO PRIVATE (bucket Foto) ──
+// Il bucket Foto non e' pubblico: le foto si vedono solo con il login.
+// Nei record resta l'indirizzo ".../object/public/Foto/..." come identificativo
+// (serve a unire le foto e a ricavare il percorso, NON salvare mai al suo posto
+// il link firmato). Per mostrarle si chiede al server un link firmato valido
+// 12 ore; i link si tengono in cp_firme_foto per riusarli, cosi' il telefono
+// non riscarica le foto a ogni apertura.
+const FOTO_PUB='/storage/v1/object/public/Foto/';
+const FIRME_KEY='cp_firme_foto', FIRMA_SEC=12*3600;
+let _firme=null; const _fotoTentate=new Set();
+// Percorso nel bucket da un indirizzo salvato (o da un percorso gia' pronto)
+function chiaveFoto(x){
+  if(!x||typeof x!=='string') return null;
+  // Anche i link firmati (.../object/sign/Foto/...) riportano al percorso
+  const m=x.match(/\/storage\/v1\/object\/(?:public|sign)\/Foto\/([^?#]+)/);
+  if(m){ try{ return decodeURIComponent(m[1]); }catch(_){ return null; } }
+  return /^(https?:|data:|blob:)/i.test(x)?null:x;
+}
+function firmeFoto(){
+  if(!_firme){ try{ _firme=JSON.parse(localStorage.getItem(FIRME_KEY))||{}; }catch(_){ _firme={}; } }
+  return _firme;
+}
+function firmaValida(p){ const f=firmeFoto()[p]; return f&&f.scade>Date.now()+3600e3?f.url:null; }
+// Chiede in una sola chiamata i link che mancano. true se ne ha aggiunti.
+async function firmaFoto(lista){
+  if(!db) return false;
+  const paths=[...new Set((lista||[]).map(chiaveFoto).filter(p=>p&&!firmaValida(p)&&!_fotoTentate.has(p)))];
+  if(!paths.length) return false;
+  paths.forEach(p=>_fotoTentate.add(p));
+  const {data,error}=await db.storage.from('Foto').createSignedUrls(paths,FIRMA_SEC);
+  if(error){ console.warn('Link foto non firmati:',error.message); return false; }
+  const f=firmeFoto(), ora=Date.now(), scade=ora+FIRMA_SEC*1000;
+  Object.keys(f).forEach(k=>{ if(!(f[k].scade>ora)) delete f[k]; });
+  let nuovi=0;
+  (data||[]).forEach(d=>{ if(d&&d.path&&d.signedUrl&&!d.error){ f[d.path]={url:d.signedUrl,scade}; _fotoTentate.delete(d.path); nuovi++; } });
+  try{ localStorage.setItem(FIRME_KEY,JSON.stringify(f)); }catch(_){}
+  return nuovi>0;
+}
+// Indirizzo da mettere in <img>: link firmato se c'e', altrimenti quello salvato
+function srcFoto(x){
+  const p=chiaveFoto(x); if(!p) return x||'';
+  return firmaValida(p)||SUPA_URL+FOTO_PUB+p;
+}
+// Scarica la foto come Blob con il login (PDF, Word, ZIP, schizzo)
+async function scaricaFoto(x){
+  const p=chiaveFoto(x);
+  if(p&&db){
+    const {data,error}=await db.storage.from('Foto').download(p);
+    if(!error&&data) return data;
+    if(error) console.warn('Download foto:',p,error.message);
+  }
+  const r=await fetch(srcFoto(x));
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return await r.blob();
+}
+
 async function dbSalva(chiave, valore){
   if(!db){ toast('⚠️ Non sincronizzato: server non raggiungibile','err'); return false; }
   const { data:s } = await db.auth.getSession();
@@ -466,8 +522,10 @@ function renderDatiBase(){
 function renderFotoScelta(){
   const foto = (rec.foto || []).filter(f => f && f.url);
   if (!foto.length) return '';
+  // Bucket privato: appena arrivano i link firmati si aggiornano solo le immagini, senza ridisegnare il modulo
+  firmaFoto(foto.map(f => f.url)).then(ok => { if (ok) document.querySelectorAll('img[data-foto]').forEach(i => { i.src = srcFoto(i.dataset.foto); }); });
   return `<div class="fg" style="margin-top:6px"><span class="lbl">Foto della fase 1 collegate</span><div class="foto-grid">${foto.map((f, i) =>
-    `<button type="button" class="foto-sel${(bozza.foto || []).includes(i + 1) ? ' on' : ''}" onclick="toggleFoto(${i + 1})" aria-label="Foto ${i + 1}" aria-pressed="${(bozza.foto || []).includes(i + 1)}"><img src="${esc(f.url)}" alt="" loading="lazy"><span>${i + 1}</span></button>`).join('')}</div></div>`;
+    `<button type="button" class="foto-sel${(bozza.foto || []).includes(i + 1) ? ' on' : ''}" onclick="toggleFoto(${i + 1})" aria-label="Foto ${i + 1}" aria-pressed="${(bozza.foto || []).includes(i + 1)}"><img src="${esc(srcFoto(f.url))}" data-foto="${esc(f.url)}" alt="" loading="lazy"><span>${i + 1}</span></button>`).join('')}</div></div>`;
 }
 
 // ── EVENTI DEI CAMPI (delegati) ──
