@@ -23,6 +23,13 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     l'admin). Gli altri di admin e ufficio le leggono dalla funzione
     `assenze_mese(p_dal, p_al)` senza tipo e note. Nessun delete (si marca `eliminato`).
   - Storage bucket `Foto`, pattern: `sopralluoghi/sop_<id>/<timestamp>.jpg`
+    Dal 26/12/2026 il bucket e' PRIVATO (`sql/2026-12-26_foto_private*.sql`): senza
+    login le foto non si aprono. Nei record (`foto[].url`, `bgUrl`) resta l'indirizzo
+    `.../object/public/Foto/...` come identificativo: non sostituirlo mai con il link
+    firmato. Per vederle le pagine usano `srcFoto()` (link firmato 12 ore, chiesto
+    in blocco con `firmaFoto()`, tenuto in `cp_firme_foto`), per PDF, Word, ZIP e
+    schizzo `scaricaFoto()` (download con il login). Mai `getPublicUrl` sul bucket Foto.
+    Leggono tutto admin, direzione e ufficio; gli operai solo `sal/`.
   - Documenti del cantiere (dal 28/10/2026): DDT, bolle, fatture fotografati dalla
     scheda Cantiere. Tabella `documenti_cantiere` (cantiere_id, tipo DDT|BOLLA|FATTURA,
     data, fornitore, numero, note, path, caricato_da, caricato_da_nome, eliminato) e
