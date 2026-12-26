@@ -429,8 +429,63 @@ async function recuperaSalOperaio(){
   applicaCodaLocale();
 }
 
+// ── FOTO PRIVATE (bucket Foto) ──
+// Il bucket Foto non e' pubblico: le foto si vedono solo con il login.
+// Nei record resta l'indirizzo ".../object/public/Foto/..." come identificativo
+// (serve a unire le foto e a ricavare il percorso, NON salvare mai al suo posto
+// il link firmato). Per mostrarle si chiede al server un link firmato valido
+// 12 ore; i link si tengono in cp_firme_foto per riusarli, cosi' il telefono
+// non riscarica le foto a ogni apertura.
+const FOTO_PUB='/storage/v1/object/public/Foto/';
+const FIRME_KEY='cp_firme_foto', FIRMA_SEC=12*3600;
+let _firme=null; const _fotoTentate=new Set();
+// Percorso nel bucket da un indirizzo salvato (o da un percorso gia' pronto)
+function chiaveFoto(x){
+  if(!x||typeof x!=='string') return null;
+  // Anche i link firmati (.../object/sign/Foto/...) riportano al percorso
+  const m=x.match(/\/storage\/v1\/object\/(?:public|sign)\/Foto\/([^?#]+)/);
+  if(m){ try{ return decodeURIComponent(m[1]); }catch(_){ return null; } }
+  return /^(https?:|data:|blob:)/i.test(x)?null:x;
+}
+function firmeFoto(){
+  if(!_firme){ try{ _firme=JSON.parse(localStorage.getItem(FIRME_KEY))||{}; }catch(_){ _firme={}; } }
+  return _firme;
+}
+function firmaValida(p){ const f=firmeFoto()[p]; return f&&f.scade>Date.now()+3600e3?f.url:null; }
+// Chiede in una sola chiamata i link che mancano. true se ne ha aggiunti.
+async function firmaFoto(lista){
+  if(!db) return false;
+  const paths=[...new Set((lista||[]).map(chiaveFoto).filter(p=>p&&!firmaValida(p)&&!_fotoTentate.has(p)))];
+  if(!paths.length) return false;
+  paths.forEach(p=>_fotoTentate.add(p));
+  const {data,error}=await db.storage.from('Foto').createSignedUrls(paths,FIRMA_SEC);
+  if(error){ console.warn('Link foto non firmati:',error.message); return false; }
+  const f=firmeFoto(), ora=Date.now(), scade=ora+FIRMA_SEC*1000;
+  Object.keys(f).forEach(k=>{ if(!(f[k].scade>ora)) delete f[k]; });
+  let nuovi=0;
+  (data||[]).forEach(d=>{ if(d&&d.path&&d.signedUrl&&!d.error){ f[d.path]={url:d.signedUrl,scade}; _fotoTentate.delete(d.path); nuovi++; } });
+  try{ localStorage.setItem(FIRME_KEY,JSON.stringify(f)); }catch(_){}
+  return nuovi>0;
+}
+// Indirizzo da mettere in <img>: link firmato se c'e', altrimenti quello salvato
+function srcFoto(x){
+  const p=chiaveFoto(x); if(!p) return x||'';
+  return firmaValida(p)||SUPA_URL+FOTO_PUB+p;
+}
+// Scarica la foto come Blob con il login (PDF, Word, ZIP, schizzo)
+async function scaricaFoto(x){
+  const p=chiaveFoto(x);
+  if(p&&db){
+    const {data,error}=await db.storage.from('Foto').download(p);
+    if(!error&&data) return data;
+    if(error) console.warn('Download foto:',p,error.message);
+  }
+  const r=await fetch(srcFoto(x));
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return await r.blob();
+}
+
 // ── STORAGE + sal_foto ──
-function fotoPublicUrl(path){ if(!db||!path) return ''; return db.storage.from('Foto').getPublicUrl(path).data.publicUrl; }
 async function fetchFotoSAL(cantId){
   if(!db) return [];
   const {data,error}=await db.from('sal_foto')
@@ -438,7 +493,9 @@ async function fetchFotoSAL(cantId){
     .eq('cantiere_id',cantId).eq('eliminato',false)
     .order('data_caricamento',{ascending:true});
   if(error){ console.error('fetchFotoSAL',error); toast('Errore lettura foto SAL: '+error.message,'err'); return []; }
-  return (data||[]).map(r=>({...r,url:fotoPublicUrl(r.path)}));
+  // Link firmati per tutte le foto del cantiere in una sola chiamata (bucket privato)
+  await firmaFoto((data||[]).map(r=>r.path));
+  return (data||[]).map(r=>({...r,url:srcFoto(r.path)}));
 }
 async function uploadFotoBlob(blob,cantId,salId,progressivo){
   if(!db) throw new Error('server non raggiungibile');
@@ -935,7 +992,7 @@ function caricaJsPDF(){
 
 // Scarica la foto e la riduce (max 1600 px, JPEG): il PDF resta leggero da inviare.
 async function fotoPerPdf(url){
-  const blob = await (await fetch(url)).blob();
+  const blob = await scaricaFoto(url);
   const src = URL.createObjectURL(blob);
   try{
     const img = await new Promise((ok,ko)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=ko; i.src=src; });
@@ -1106,11 +1163,12 @@ async function esportaPdf(){
 }
 
 // ── ESPORTA WORD: solo foto, griglia 2×2 da template ──
-function fotoCoverJpeg(url){
+async function fotoCoverJpeg(url){
+  // Le foto del server si scaricano con il login (bucket privato) e si aprono da un blob locale
+  const src=/^https?:/i.test(url)?URL.createObjectURL(await scaricaFoto(url)):url;
   // Ritaglio centrale a 4:3 (equivalente di object-fit:cover nel riquadro 8×6cm)
   return new Promise((resolve,reject)=>{
     const img=new Image();
-    if(/^https?:/i.test(url)) img.crossOrigin='anonymous';
     img.onload=()=>{
       try{
         const W=800,H=600;
@@ -1123,7 +1181,7 @@ function fotoCoverJpeg(url){
       }catch(e){reject(e);}
     };
     img.onerror=()=>reject(new Error('immagine non caricata'));
-    img.src=url;
+    img.src=src;
   });
 }
 
