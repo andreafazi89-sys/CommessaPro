@@ -8,7 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Epilogue:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="stile.css?v=2">
+<link rel="stylesheet" href="stile.css?v=3">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 body{margin:0;background:var(--bg);color:var(--white);font-family:var(--font-body);font-size:15px;padding:16px 16px 90px;}
@@ -265,7 +265,7 @@ function render(){
   }
   el.innerHTML = tutte.map(c => `
     <div class="card ${c.archiviato?'arch':''}">
-      <div class="titolo">${c.commessa ? c.commessa + ' · ' : ''}${c.titolo}</div>
+      ${c.commessa ? '<div class="cod-commessa">' + c.commessa + '</div>' : ''}<div class="titolo">${c.titolo}</div>
       <div class="meta">${c.cliente || '—'} · ${c.stato}${c.dataOrd ? ' · dal ' + c.dataOrd.split('-').reverse().join('/') : ''}</div>
       <div class="chips">
         <span class="chip ${c.sop?'ok':'warn'}">${c.sop ? 'scheda sopralluogo' : 'nessun sopralluogo'}</span>

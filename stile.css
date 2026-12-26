@@ -54,3 +54,7 @@ input[type="checkbox"],input[type="radio"]{
 /* Voci dei menu a tendina: stessi colori dei campi.
    Su PC (Firefox, Chrome) l'elenco aperto prende questi colori: niente fondi fissi nelle pagine. */
 select option{background:var(--surface);color:var(--white);}
+
+/* Numero di commessa sopra il nome del lavoro, come nell'elenco Sopralluoghi.
+   Nei testi su una riga sola il formato e' "P0111/26 · Titolo". */
+.cod-commessa{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em;margin-bottom:2px;}

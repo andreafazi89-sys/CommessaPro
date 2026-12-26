@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="logo.svg">
 <title>Contabilità</title>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Epilogue:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="stile.css?v=2">
+<link rel="stylesheet" href="stile.css?v=3">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 html,body{font-family:'Epilogue',sans-serif;background:var(--bg);color:var(--white);min-height:100vh;}
@@ -477,7 +477,7 @@ function render(){
     return `<div class="cant-card">
       <div class="cant-header" onclick="toggleBody('${c.id}')">
         <div>
-          <div class="cant-nome">${c.commessa?c.commessa+' — ':''} ${c.titolo||c.cliente||'—'}</div>
+          ${c.commessa?`<div class="cod-commessa">${c.commessa}</div>`:''}<div class="cant-nome">${c.titolo||c.cliente||'—'}</div>
           <div class="cant-sub">${c.cliente||'—'} · ${c.stato||'In corso'}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
