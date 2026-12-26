@@ -147,6 +147,12 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
 - Il ruolo in `cp_user` viene riletto da `utenti` all'apertura della Home.
 - Sul DB: vincolo `utenti_ruolo_valido` sui quattro ruoli; `dati` scrivibile
   da admin, direzione e ufficio, gli operai scrivono solo `rapporti_v1`.
+  Dal 26/12/2026 gli operai non scrivono piu' direttamente su `dati`: `unisci_record`
+  per un operaio su `rapporti_v1` passa da `salva_rapporti_operaio` (SECURITY DEFINER),
+  che salva solo i rapportini nuovi o suoi (autore, o operaioEmail se autore e' vuoto,
+  uguale alla sua email), forza autore/operaioEmail/operaio sui nuovi, tiene quelli del
+  server (e i dati di correzione) sugli esistenti e ignora in silenzio quelli dei colleghi.
+  Nessuna modifica alle pagine. SQL in `sql/2026-12-26_rapportini_propri*.sql`.
   Dal 25/12/2026 gli operai LEGGONO solo `rapporti_v1`, `cantieri_v1` e
   `subappaltatori_v1` (il resto di `dati` no: rubrica, sopralluoghi, note, backup),
   e nel bucket Foto caricano soltanto (cancellare/sovrascrivere: admin, direzione,
