@@ -46,6 +46,16 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     caricato. Ognuno vede e segna "Visto" (`letta_il`) solo le proprie; nessun insert
     dall'app, nessun delete. Pagina `notifiche.html`, in Home la scheda Notifiche
     (ambra con il conteggio) compare solo se `riceve_notifiche()` e' vero.
+  - Stato dei preventivi (dal 27/12/2026, SQL `sql/2026-12-27_preventivi_stato*.sql`):
+    tabella `preventivi_stato`, una riga per sopralluogo (`sopralluogo_id` = id interno
+    del sopralluogo, non il codice commessa), `stato` DA_FARE|IN_LAVORAZIONE|INVIATO|
+    ACCETTATO|RIFIUTATO|NON_SERVE, `data_invio`, `data_esito`, `aggiornato_da/_nome/_il`
+    (li mette il trigger). Fuori da `sopralluoghi_v3` perche' una copia vecchia dell'app
+    non deve sovrascrivere lo stato. Nessun importo. Ogni cambio va in
+    `preventivi_stato_storico` (solo trigger). Vedono admin, direzione, ufficio
+    (`vede_preventivi()`), modifica solo l'admin (`modifica_preventivi()`: per estenderla
+    basta cambiare quella funzione). Operai nulla, nessun delete ("Non serve").
+    Il sopralluogo deve esistere in `sopralluoghi_v3`. Comprese nel backup notturno.
 - `sal.html`, "Esporta" (dal 16/11/2026): Report PDF dei SAL fatto come quello del
   sopralluogo (jsPDF, `LOGO_REPORT`, `COLORI_REPORT`, nessun URL nel PDF). Spunte per
   sezione: Cliente (cliente e commessa, con le firme), Cantiere, Descrizione lavori,
