@@ -56,6 +56,14 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     (`vede_preventivi()`), modifica solo l'admin (`modifica_preventivi()`: per estenderla
     basta cambiare quella funzione). Operai nulla, nessun delete ("Non serve").
     Il sopralluogo deve esistere in `sopralluoghi_v3`. Comprese nel backup notturno.
+    In `sopralluogo.html` (dal 27/12/2026): etichetta colorata in elenco, filtro per stato
+    (anche Senza stato, In ritardo, Cantiere da avviare), riga con i giorni di attesa
+    (Da fare/In lavorazione dalla data del sopralluogo, Inviato dalla data di invio) e
+    avviso oltre `PREV_SOGLIA_GIORNI` (30). "Cantiere da avviare" solo per Accettato con
+    data esito e senza cantiere (gli Accettato della compilazione iniziale non hanno data).
+    Riquadro Preventivo nella scheda: chi ha `modifica_preventivi()` sceglie stato e date
+    e salva con un pulsante (niente coda offline); gli altri lo vedono in sola lettura.
+    Copia locale in `cp_preventivi_stato`, solo cache di lettura.
 - `sal.html`, "Esporta" (dal 16/11/2026): Report PDF dei SAL fatto come quello del
   sopralluogo (jsPDF, `LOGO_REPORT`, `COLORI_REPORT`, nessun URL nel PDF). Spunte per
   sezione: Cliente (cliente e commessa, con le firme), Cantiere, Descrizione lavori,

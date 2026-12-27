@@ -117,6 +117,20 @@ input[type="file"]{display:none;}
 .pill.ok{background:var(--green-dim);color:var(--green);}
 .pill.acc{background:var(--brick-dim);color:var(--brick);}
 .pill.grigio{background:var(--surface2);color:var(--muted);}
+.pill.amb{background:var(--amber-dim);color:var(--amber);}
+.pill.rosso{background:var(--red-dim);color:var(--red);}
+.pill.sab{background:var(--sand-dim);color:var(--sand);}
+.sop-pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
+.sop-prev{font-size:13px;color:var(--muted);}
+.sop-prev.ritardo{color:var(--red);font-weight:600;}
+.sop-prev.avvia{color:var(--amber);font-weight:600;}
+.prev-filtro{margin-bottom:10px;}
+.prev-filtro select{min-height:44px;padding:10px 12px;font-size:15px;}
+.prev-avviso{display:block;width:100%;margin-bottom:10px;padding:12px;min-height:44px;border-radius:9px;border:1px solid var(--amber);background:var(--amber-dim);color:var(--amber);font-family:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer;}
+.prev-stati{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+.prev-stati button{min-height:44px;border-radius:var(--r-sm);border:1.5px solid var(--border);background:var(--surface2);color:var(--white);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.prev-stati button.on{border-color:var(--brick);background:var(--brick-dim);color:var(--brick);}
+.prev-agg{font-size:12px;color:var(--muted);margin-top:8px;}
 .btn-top.pri{background:var(--brick);color:#fff;font-weight:700;}
 .btn-top{min-height:40px;min-width:40px;}
 .menu-wrap{position:relative;}
@@ -205,6 +219,11 @@ input[type="file"]{display:none;}
     <div class="section">
       <div class="sec-title"><div class="sec-icon">🔨</div>Lavorazioni richieste</div>
       <div class="fg"><textarea id="fl" placeholder="Descrivi le lavorazioni richieste dal cliente..." oninput="salva()"></textarea></div>
+    </div>
+
+    <div class="section" id="sec-prev">
+      <div class="sec-title"><div class="sec-icon">📑</div>Preventivo</div>
+      <div id="prev-box"></div>
     </div>
 
     <div class="section">
@@ -484,6 +503,7 @@ async function forcSync(){
     getPending(LIST_KEY).forEach(r => scriviLocale(LIST_KEY, [r]));
     renderLista();
   }
+  await caricaStatiPrev().catch(()=>{});
   toast('✓ Sincronizzato','ok');
 }
 
@@ -547,19 +567,22 @@ function ordinaPerCommessa(a,b){
 }
 function renderLista(){
   const tutti=getLista();
-  const lista=tutti.filter(s=>mostraArchiviati ? s.archiviato : !s.archiviato).sort(ordinaPerCommessa);
+  const vista=tutti.filter(s=>mostraArchiviati ? s.archiviato : !s.archiviato);
+  const lista=vista.filter(passaFiltroPrev).sort(ordinaPerCommessa);
   const nArch=tutti.filter(s=>s.archiviato).length;
   const el=g('lista-container');
-  const barra = nArch ? `<div style="margin-bottom:10px"><button onclick="toggleArchiviati()" style="width:100%;padding:9px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:${mostraArchiviati?'var(--brick)':'var(--muted)'};font-size:12px;font-weight:600;font-family:inherit;cursor:pointer">${mostraArchiviati?'← Torna ai sopralluoghi attivi':'🗄 Mostra archiviati ('+nArch+')'}</button></div>` : '';
+  const barraArch = nArch ? `<div style="margin-bottom:10px"><button onclick="toggleArchiviati()" style="width:100%;padding:9px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:${mostraArchiviati?'var(--brick)':'var(--muted)'};font-size:12px;font-weight:600;font-family:inherit;cursor:pointer">${mostraArchiviati?'← Torna ai sopralluoghi attivi':'🗄 Mostra archiviati ('+nArch+')'}</button></div>` : '';
+  const barra = barraArch + barraPrev(vista);
   if(!lista.length){
-    el.innerHTML=barra+`<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-txt">${mostraArchiviati?'Nessun sopralluogo archiviato':'Nessun sopralluogo'}</div><div class="empty-sub">${mostraArchiviati?'':'Premi "+ Nuovo" per iniziare'}</div></div>`;
+    el.innerHTML=barra+`<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-txt">${filtroPrev?'Nessun sopralluogo con questo filtro':(mostraArchiviati?'Nessun sopralluogo archiviato':'Nessun sopralluogo')}</div><div class="empty-sub">${mostraArchiviati?'':'Premi "+ Nuovo" per iniziare'}</div></div>`;
     return;
   }
   el.innerHTML=barra+lista.map(s=>`
     <div class="sop-card" onclick="apriSopralluogo('${s.id}')">
-      <div class="sop-riga"><div class="sop-cod">${[s.commessa,dataIt(s.data)].filter(Boolean).join(' · ')||'—'}</div>${pillSopralluogo(s)}</div>
+      <div class="sop-riga"><div class="sop-cod">${[s.commessa,dataIt(s.data)].filter(Boolean).join(' · ')||'—'}</div><div class="sop-pills">${pillPrev(s)}${pillSopralluogo(s)}</div></div>
       <div class="sop-nome">${s.titolo||s.cliente||'Sopralluogo senza titolo'}</div>
       <div class="sop-meta">${[s.cliente,s.indirizzo].filter(Boolean).join(' · ')||'—'}</div>
+      ${rigaPrev(s)}
     </div>`).join('');
 }
 
@@ -594,7 +617,7 @@ function nuovoSopralluogo(){
   g('si').textContent='● nuovo'; g('si').className='save-ind';
   impostaCliente(null);
   renderFoto(); renderNoteVocali();
-  aggiornaBottoneAvvia(null); aggiornaBottoneSviluppa(); aggiornaProg(); showView('form');
+  aggiornaBottoneAvvia(null); aggiornaBottoneSviluppa(); aggiornaProg(); apriPreventivo(); showView('form');
 }
 
 function apriSopralluogo(id){
@@ -609,7 +632,7 @@ function apriSopralluogo(id){
   g('form-title').textContent=s.titolo||s.cliente||'Sopralluogo';
   g('si').textContent='✓ salvato'; g('si').className='save-ind ok';
   renderFoto(); renderNoteVocali();
-  aggiornaBottoneAvvia(s.cantiereId); aggiornaBottoneSviluppa(); aggiornaProg(); showView('form');
+  aggiornaBottoneAvvia(s.cantiereId); aggiornaBottoneSviluppa(); aggiornaProg(); apriPreventivo(); showView('form');
 }
 
 function resetForm(){
@@ -1425,6 +1448,146 @@ function apriSketchFoto(i){ Schizzo.apriFoto(i); }
 function chiudiSketch(){ Schizzo.chiudi(); }
 function salvaSketch(){ Schizzo.salva(); }
 
+// ── STATO DEL PREVENTIVO ──
+// Sta nella tabella preventivi_stato (una riga per sopralluogo), NON in sopralluoghi_v3:
+// una copia vecchia dell'app non puo' sovrascriverlo. Nessun importo.
+// Vedono admin, direzione, ufficio; modifica chi ha modifica_preventivi() vero sul server
+// (oggi solo l'admin): per estenderla basta cambiare quella funzione, non questa pagina.
+const PREV_SOGLIA_GIORNI = 30; // oltre questi giorni di attesa il preventivo e' "in ritardo"
+const PREV_STATI = {
+  DA_FARE:        {nome:'Da fare',        cls:'amb'},
+  IN_LAVORAZIONE: {nome:'In lavorazione', cls:'acc'},
+  INVIATO:        {nome:'Inviato',        cls:'sab'},
+  ACCETTATO:      {nome:'Accettato',      cls:'ok'},
+  RIFIUTATO:      {nome:'Rifiutato',      cls:'rosso'},
+  IN_SOSPESO:     {nome:'In sospeso',     cls:'grigio'},
+  NON_SERVE:      {nome:'Non serve',      cls:'grigio'}
+};
+const PREV_CACHE = 'cp_preventivi_stato';
+let statiPrev = (()=>{ try{ return JSON.parse(localStorage.getItem(PREV_CACHE))||{}; }catch{ return {}; } })();
+let puoModPrev = false, filtroPrev = '', prevBozza = null;
+
+async function caricaStatiPrev(){
+  if(!db) return;
+  const {data, error} = await db.from('preventivi_stato').select('*');
+  if(error){ console.warn('preventivi_stato:', error.message); return; }
+  statiPrev = Object.fromEntries((data||[]).map(r => [r.sopralluogo_id, r]));
+  localStorage.setItem(PREV_CACHE, JSON.stringify(statiPrev));
+  renderLista();
+  if(g('view-form').classList.contains('active') && prevBozza && !prevBozza.toccato) apriPreventivo();
+}
+async function caricaPermessoPrev(){
+  if(!db) return;
+  const {data, error} = await db.rpc('modifica_preventivi');
+  puoModPrev = !error && data === true;
+  if(g('view-form').classList.contains('active')) renderPreventivo();
+}
+// Giorni interi da una data aaaa-mm-gg a oggi
+function giorniDa(d){
+  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(d||''); if(!m) return null;
+  const da=new Date(+m[1], +m[2]-1, +m[3]); const oggi=new Date(); oggi.setHours(0,0,0,0);
+  return Math.round((oggi-da)/864e5);
+}
+function haCantiere(s){ return !!s.cantiereId || getCantieri().some(c => c.sopralluogoId === s.id); }
+// Attesa del preventivo: testo della riga informativa, ritardo oltre soglia, cantiere da avviare.
+// "Cantiere da avviare" solo se l'accettazione ha una data: gli Accettato della compilazione
+// iniziale (27/12/2026) non ce l'hanno e alcuni sono lavori finiti prima dell'app.
+function infoPrev(s){
+  const p=statiPrev[s.id]; if(!p) return null;
+  if(p.stato==='DA_FARE' || p.stato==='IN_LAVORAZIONE'){
+    const n=giorniDa(s.data); if(n==null) return null;
+    return {testo:`Attesa: ${n} ${n===1?'giorno':'giorni'} dal sopralluogo`, ritardo:n>PREV_SOGLIA_GIORNI};
+  }
+  if(p.stato==='INVIATO'){
+    const n=giorniDa(p.data_invio || (p.aggiornato_il||'').slice(0,10)); if(n==null) return null;
+    return {testo:`${p.data_invio?'Inviato il '+dataIt(p.data_invio)+', ':''}senza risposta da ${n} ${n===1?'giorno':'giorni'}`, ritardo:n>PREV_SOGLIA_GIORNI};
+  }
+  if(p.stato==='ACCETTATO' && p.data_esito && !s.archiviato && !haCantiere(s)) return {testo:'Accettato: cantiere da avviare', avvia:true};
+  return null;
+}
+function pillPrev(s){
+  const p=statiPrev[s.id]; const st=p && PREV_STATI[p.stato];
+  return st ? `<span class="pill ${st.cls}">${st.nome}</span>` : '';
+}
+function rigaPrev(s){
+  const i=infoPrev(s); if(!i) return '';
+  return `<div class="sop-prev${i.ritardo?' ritardo':''}${i.avvia?' avvia':''}">${i.ritardo?'⚠️ ':''}${i.testo}${i.ritardo?` (oltre ${PREV_SOGLIA_GIORNI})`:''}</div>`;
+}
+function passaFiltroPrev(s){
+  if(!filtroPrev) return true;
+  const p=statiPrev[s.id];
+  if(filtroPrev==='NESSUNO') return !p;
+  if(filtroPrev==='RITARDO') return !!(infoPrev(s)||{}).ritardo;
+  if(filtroPrev==='AVVIA') return !!(infoPrev(s)||{}).avvia;
+  return !!p && p.stato===filtroPrev;
+}
+function cambiaFiltroPrev(v){ filtroPrev=v; renderLista(); }
+// Filtro per stato e avviso dei preventivi fermi oltre la soglia
+function barraPrev(vista){
+  const ritardo=vista.filter(s => (infoPrev(s)||{}).ritardo).length;
+  const opz=[['','Tutti gli stati'], ...Object.entries(PREV_STATI).map(([k,v]) => [k,v.nome]),
+    ['NESSUNO','Senza stato'], ['RITARDO',`In ritardo (oltre ${PREV_SOGLIA_GIORNI} giorni)`], ['AVVIA','Cantiere da avviare']];
+  const avviso = ritardo && filtroPrev!=='RITARDO'
+    ? `<button class="prev-avviso" onclick="cambiaFiltroPrev('RITARDO')">⚠️ ${ritardo} ${ritardo===1?'preventivo fermo':'preventivi fermi'} da oltre ${PREV_SOGLIA_GIORNI} giorni: mostra</button>` : '';
+  return avviso + `<div class="prev-filtro"><select aria-label="Filtra per stato del preventivo" onchange="cambiaFiltroPrev(this.value)">${opz.map(([k,n]) => `<option value="${k}"${k===filtroPrev?' selected':''}>${n}</option>`).join('')}</select></div>`;
+}
+
+// Riquadro Preventivo nella scheda
+function apriPreventivo(){
+  const p=statiPrev[currentId];
+  prevBozza={stato:p?p.stato:'', data_invio:p?.data_invio||'', data_esito:p?.data_esito||'', toccato:false};
+  renderPreventivo();
+}
+function scegliStatoPrev(k){
+  prevBozza.stato=k; prevBozza.toccato=true;
+  const oggi=new Date().toISOString().split('T')[0];
+  if(k==='INVIATO' && !prevBozza.data_invio) prevBozza.data_invio=oggi;
+  if((k==='ACCETTATO'||k==='RIFIUTATO') && !prevBozza.data_esito) prevBozza.data_esito=oggi;
+  renderPreventivo();
+}
+function dataPrev(campo, v){ prevBozza[campo]=v; prevBozza.toccato=true; }
+function renderPreventivo(){
+  const box=g('prev-box'); if(!box || !prevBozza) return;
+  const p=statiPrev[currentId];
+  const agg = p ? `<div class="prev-agg">Aggiornato${p.aggiornato_da_nome?' da '+p.aggiornato_da_nome:''} il ${dataIt((p.aggiornato_il||'').slice(0,10))}</div>` : '';
+  if(!puoModPrev){
+    const st=p && PREV_STATI[p.stato];
+    const date=p ? [p.data_invio?'Inviato il '+dataIt(p.data_invio):'', p.data_esito?'Esito il '+dataIt(p.data_esito):''].filter(Boolean).join(' · ') : '';
+    box.innerHTML = st
+      ? `<div><span class="pill ${st.cls}">${st.nome}</span></div>${date?`<div class="sop-prev" style="margin-top:8px">${date}</div>`:''}${agg}`
+      : '<div class="sop-prev">Nessuno stato</div>';
+    return;
+  }
+  const k=prevBozza.stato;
+  const conInvio=['INVIATO','ACCETTATO','RIFIUTATO'].includes(k), conEsito=['ACCETTATO','RIFIUTATO'].includes(k);
+  box.innerHTML = `<div class="prev-stati">${Object.entries(PREV_STATI).map(([c,v]) =>
+      `<button type="button" class="${c===k?'on':''}" onclick="scegliStatoPrev('${c}')">${v.nome}</button>`).join('')}</div>
+    ${conInvio||conEsito?`<div class="row2">
+      ${conInvio?`<div class="fg"><label for="prev-invio">Data invio</label><input type="date" id="prev-invio" value="${prevBozza.data_invio}" onchange="dataPrev('data_invio',this.value)"></div>`:''}
+      ${conEsito?`<div class="fg"><label for="prev-esito">Data esito</label><input type="date" id="prev-esito" value="${prevBozza.data_esito}" onchange="dataPrev('data_esito',this.value)"></div>`:''}
+    </div>`:''}
+    <button type="button" class="btn-main" style="margin-top:12px" onclick="salvaStatoPrev()"${k?'':' disabled'}>✓ Salva stato preventivo</button>${agg}`;
+}
+async function salvaStatoPrev(){
+  if(!puoModPrev || !prevBozza || !prevBozza.stato) return;
+  const k=prevBozza.stato;
+  const conInvio=['INVIATO','ACCETTATO','RIFIUTATO','IN_SOSPESO','NON_SERVE'].includes(k), conEsito=['ACCETTATO','RIFIUTATO'].includes(k);
+  const rec={sopralluogo_id:currentId, stato:k,
+    data_invio: conInvio && prevBozza.data_invio ? prevBozza.data_invio : null,
+    data_esito: conEsito && prevBozza.data_esito ? prevBozza.data_esito : null};
+  if(k==='INVIATO' && !rec.data_invio){ toast('Inserisci la data di invio','err'); return; }
+  if(conEsito && !rec.data_esito){ toast('Inserisci la data dell\'esito','err'); return; }
+  if(rec.data_invio && rec.data_esito && rec.data_esito < rec.data_invio){ toast('La data esito viene prima della data invio','err'); return; }
+  if(!db){ toast('Nessuna connessione: stato non salvato','err'); return; }
+  const {data, error} = await db.from('preventivi_stato').upsert(rec, {onConflict:'sopralluogo_id'}).select().single();
+  if(error){
+    toast(error.code==='23503' ? 'Il sopralluogo non risulta ancora sul server: sincronizza e riprova' : 'Stato non salvato: '+error.message, 'err');
+    return;
+  }
+  statiPrev[currentId]=data; localStorage.setItem(PREV_CACHE, JSON.stringify(statiPrev));
+  apriPreventivo(); toast('✓ Stato del preventivo salvato','ok');
+}
+
 // ── FASE 2: SCHEDA DI SVILUPPO (solo admin) ──
 function isAdmin(){
   let u=null; try{u=JSON.parse(localStorage.getItem('cp_user'))||null;}catch{}
@@ -2115,6 +2278,9 @@ initDB();
 if(!isAdmin()) document.querySelectorAll('.solo-admin').forEach(b=>b.style.display='none');
 renderLista();
 mostraOnboarding();
+// Stato dei preventivi dal server (tabella separata) e permesso di modificarlo
+caricaStatiPrev().catch(()=>{});
+caricaPermessoPrev().catch(()=>{});
 // Sync da Supabase in background
 setTimeout(()=>forcSync().catch(()=>{}), 500);
 allinea('rubrica_v1').then(()=>aggiornaMenuCliente()).catch(()=>{});
