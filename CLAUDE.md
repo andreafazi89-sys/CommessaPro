@@ -66,6 +66,17 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     Riquadro Preventivo nella scheda: chi ha `modifica_preventivi()` sceglie stato e date
     e salva con un pulsante (niente coda offline); gli altri lo vedono in sola lettura.
     Copia locale in `cp_preventivi_stato`, solo cache di lettura.
+  - Appunti di commessa (SQL pronto il 27/12/2026, `sql/2026-12-27_appunti_commessa*.sql`,
+    DA APPLICARE dopo l'ok di Andrea; pagine non ancora toccate): tabella `appunti_commessa`
+    (id uuid, `sopralluogo_id` = id interno come in `preventivi_stato`, tipo NOTA|DA_FARE|
+    DA_SMISTARE, testo, `testo_originale` = frase dettata, mai modificabile, scadenza,
+    fatto_il, fonte APP|CHAT|SIRI, `calendario_evento_id` per la copia su Google Calendar,
+    autore/autore_nome/creato_il/aggiornato_il messi dal trigger, eliminato).
+    Serve al diario della direzione e ai da fare dentro la commessa, anche dettati e smistati
+    in automatico. Il cantiere li ritrova da `cantieri_v1.sopralluogoId`. Fuori da `dati`
+    perche' `cantieri_v1` lo leggono gli operai. Senza sopralluogo solo DA_SMISTARE.
+    Vede e scrive solo l'admin (`vede_appunti()`, `scrive_appunti()`: per allargare basta
+    cambiare quelle funzioni). Nessun delete. Compresa nel backup notturno interno.
 - `sal.html`, "Esporta" (dal 16/11/2026): Report PDF dei SAL fatto come quello del
   sopralluogo (jsPDF, `LOGO_REPORT`, `COLORI_REPORT`, nessun URL nel PDF). Spunte per
   sezione: Cliente (cliente e commessa, con le firme), Cantiere, Descrizione lavori,
