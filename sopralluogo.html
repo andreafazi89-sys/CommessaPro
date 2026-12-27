@@ -1453,7 +1453,10 @@ function salvaSketch(){ Schizzo.salva(); }
 // una copia vecchia dell'app non puo' sovrascriverlo. Nessun importo.
 // Vedono admin, direzione, ufficio; modifica chi ha modifica_preventivi() vero sul server
 // (oggi solo l'admin): per estenderla basta cambiare quella funzione, non questa pagina.
-const PREV_SOGLIA_GIORNI = 30; // oltre questi giorni di attesa il preventivo e' "in ritardo"
+// Soglie del ritardo (Andrea, 27/12/2026): Da fare / In lavorazione oltre 5 giorni lavorativi
+// dal sopralluogo, Inviato oltre 15 giorni di calendario dall'invio senza risposta
+const PREV_SOGLIA_DA_FARE = 5;   // giorni lavorativi (niente sabato, domenica, festivi)
+const PREV_SOGLIA_INVIATO = 15;  // giorni di calendario
 const PREV_STATI = {
   DA_FARE:        {nome:'Da fare',        cls:'amb'},
   IN_LAVORAZIONE: {nome:'In lavorazione', cls:'acc'},
@@ -1488,6 +1491,28 @@ function giorniDa(d){
   const da=new Date(+m[1], +m[2]-1, +m[3]); const oggi=new Date(); oggi.setHours(0,0,0,0);
   return Math.round((oggi-da)/864e5);
 }
+// Pasqua (algoritmo di Gauss/Meeus) e festivita' come in rapporto.html (29/06 patrono di Roma)
+function pasqua(y){
+  const a=y%19, b=Math.floor(y/100), c=y%100, d=Math.floor(b/4), e=b%4, f=Math.floor((b+8)/25), gg=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-gg+15)%30, i=Math.floor(c/4), k=c%4, l=(32+2*e+2*i-h-k)%7, m=Math.floor((a+11*h+22*l)/451);
+  const mese=Math.floor((h+l-7*m+114)/31), giorno=((h+l-7*m+114)%31)+1;
+  return new Date(y, mese-1, giorno);
+}
+function isoData(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function festivo(d){
+  const y=d.getFullYear(), md=isoData(d).slice(5);
+  if(['01-01','01-06','04-25','05-01','06-02','06-29','08-15','11-01','12-08','12-25','12-26'].includes(md)) return true;
+  const lun=pasqua(y); lun.setDate(lun.getDate()+1);
+  return isoData(lun)===isoData(d);
+}
+// Giorni lavorativi passati dal giorno dopo la data (aaaa-mm-gg) fino a oggi compreso
+function lavorativiDa(dataIso){
+  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(dataIso||''); if(!m) return null;
+  const d=new Date(+m[1], +m[2]-1, +m[3]); const oggi=new Date(); oggi.setHours(0,0,0,0);
+  let n=0;
+  while(d<oggi){ d.setDate(d.getDate()+1); const w=d.getDay(); if(w!==0 && w!==6 && !festivo(d)) n++; }
+  return n;
+}
 function haCantiere(s){ return !!s.cantiereId || getCantieri().some(c => c.sopralluogoId === s.id); }
 // Attesa del preventivo: testo della riga informativa, ritardo oltre soglia, cantiere da avviare.
 // "Cantiere da avviare" solo se l'accettazione ha una data: gli Accettato della compilazione
@@ -1495,12 +1520,12 @@ function haCantiere(s){ return !!s.cantiereId || getCantieri().some(c => c.sopra
 function infoPrev(s){
   const p=statiPrev[s.id]; if(!p) return null;
   if(p.stato==='DA_FARE' || p.stato==='IN_LAVORAZIONE'){
-    const n=giorniDa(s.data); if(n==null) return null;
-    return {testo:`Attesa: ${n} ${n===1?'giorno':'giorni'} dal sopralluogo`, ritardo:n>PREV_SOGLIA_GIORNI};
+    const n=lavorativiDa(s.data); if(n==null) return null;
+    return {testo:`Attesa: ${n} ${n===1?'giorno lavorativo':'giorni lavorativi'} dal sopralluogo`, ritardo:n>PREV_SOGLIA_DA_FARE, soglia:`oltre ${PREV_SOGLIA_DA_FARE} lavorativi`};
   }
   if(p.stato==='INVIATO'){
     const n=giorniDa(p.data_invio || (p.aggiornato_il||'').slice(0,10)); if(n==null) return null;
-    return {testo:`${p.data_invio?'Inviato il '+dataIt(p.data_invio)+', ':''}senza risposta da ${n} ${n===1?'giorno':'giorni'}`, ritardo:n>PREV_SOGLIA_GIORNI};
+    return {testo:`${p.data_invio?'Inviato il '+dataIt(p.data_invio)+', ':''}senza risposta da ${n} ${n===1?'giorno':'giorni'}`, ritardo:n>PREV_SOGLIA_INVIATO, soglia:`oltre ${PREV_SOGLIA_INVIATO}`};
   }
   if(p.stato==='ACCETTATO' && p.data_esito && !s.archiviato && !haCantiere(s)) return {testo:'Accettato: cantiere da avviare', avvia:true};
   return null;
@@ -1511,7 +1536,7 @@ function pillPrev(s){
 }
 function rigaPrev(s){
   const i=infoPrev(s); if(!i) return '';
-  return `<div class="sop-prev${i.ritardo?' ritardo':''}${i.avvia?' avvia':''}">${i.ritardo?'⚠️ ':''}${i.testo}${i.ritardo?` (oltre ${PREV_SOGLIA_GIORNI})`:''}</div>`;
+  return `<div class="sop-prev${i.ritardo?' ritardo':''}${i.avvia?' avvia':''}">${i.ritardo?'⚠️ ':''}${i.testo}${i.ritardo?` (${i.soglia})`:''}</div>`;
 }
 function passaFiltroPrev(s){
   if(!filtroPrev) return true;
@@ -1526,9 +1551,9 @@ function cambiaFiltroPrev(v){ filtroPrev=v; renderLista(); }
 function barraPrev(vista){
   const ritardo=vista.filter(s => (infoPrev(s)||{}).ritardo).length;
   const opz=[['','Tutti gli stati'], ...Object.entries(PREV_STATI).map(([k,v]) => [k,v.nome]),
-    ['NESSUNO','Senza stato'], ['RITARDO',`In ritardo (oltre ${PREV_SOGLIA_GIORNI} giorni)`], ['AVVIA','Cantiere da avviare']];
+    ['NESSUNO','Senza stato'], ['RITARDO','In ritardo'], ['AVVIA','Cantiere da avviare']];
   const avviso = ritardo && filtroPrev!=='RITARDO'
-    ? `<button class="prev-avviso" onclick="cambiaFiltroPrev('RITARDO')">⚠️ ${ritardo} ${ritardo===1?'preventivo fermo':'preventivi fermi'} da oltre ${PREV_SOGLIA_GIORNI} giorni: mostra</button>` : '';
+    ? `<button class="prev-avviso" onclick="cambiaFiltroPrev('RITARDO')">⚠️ ${ritardo} ${ritardo===1?'preventivo in ritardo':'preventivi in ritardo'} (da fare oltre ${PREV_SOGLIA_DA_FARE} giorni lavorativi, inviati oltre ${PREV_SOGLIA_INVIATO} giorni): mostra</button>` : '';
   return avviso + `<div class="prev-filtro"><select aria-label="Filtra per stato del preventivo" onchange="cambiaFiltroPrev(this.value)">${opz.map(([k,n]) => `<option value="${k}"${k===filtroPrev?' selected':''}>${n}</option>`).join('')}</select></div>`;
 }
 

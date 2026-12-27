@@ -58,8 +58,10 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     Il sopralluogo deve esistere in `sopralluoghi_v3`. Comprese nel backup notturno.
     In `sopralluogo.html` (dal 27/12/2026): etichetta colorata in elenco, filtro per stato
     (anche Senza stato, In ritardo, Cantiere da avviare), riga con i giorni di attesa
-    (Da fare/In lavorazione dalla data del sopralluogo, Inviato dalla data di invio) e
-    avviso oltre `PREV_SOGLIA_GIORNI` (30). "Cantiere da avviare" solo per Accettato con
+    e avviso "in ritardo" (soglie di Andrea del 27/12/2026): Da fare/In lavorazione oltre
+    `PREV_SOGLIA_DA_FARE` = 5 giorni lavorativi dal sopralluogo (niente sabato, domenica,
+    festivi come in `rapporto.html`), Inviato oltre `PREV_SOGLIA_INVIATO` = 15 giorni di
+    calendario dall'invio. Solo avviso in pagina, nessuna mail o notifica. "Cantiere da avviare" solo per Accettato con
     data esito e senza cantiere (gli Accettato della compilazione iniziale non hanno data).
     Riquadro Preventivo nella scheda: chi ha `modifica_preventivi()` sceglie stato e date
     e salva con un pulsante (niente coda offline); gli altri lo vedono in sola lettura.
