@@ -110,6 +110,33 @@ textarea{resize:none;min-height:80px;line-height:1.6;}
 .doc-filtri button.on{border-color:var(--brick);color:var(--white);background:var(--brick-dim);}
 .doc-form{display:none;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:14px;margin-bottom:12px;}
 .doc-form.show{display:block;}
+/* Appunti di commessa (solo chi ha vede_appunti(), oggi l'admin) */
+.app-nuovo{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;margin-bottom:6px;}
+.app-nuovo.chiuso{background:none;border:none;padding:0;}
+.app-apri{display:block;width:100%;min-height:44px;border-radius:var(--r-sm);border:1.5px solid var(--brick);background:var(--brick-dim);color:var(--brick);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;}
+.app-tipi{display:flex;gap:8px;margin-bottom:10px;}
+.app-tipi button{flex:1;min-height:44px;border-radius:var(--r-sm);border:1.5px solid var(--border);background:var(--surface);color:var(--white);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.app-tipi button.on{border-color:var(--brick);background:var(--brick-dim);color:var(--brick);}
+.app-az{display:flex;gap:8px;margin-top:10px;}
+.app-az button{flex:1;min-height:44px;border-radius:var(--r-sm);border:1.5px solid var(--border);background:var(--surface2);color:var(--white);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.app-az button.pri{background:var(--brick);border-color:var(--brick);color:#fff;}
+.app-az button:disabled{opacity:.6;}
+.app-gruppo{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:14px 0 4px;}
+.app-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border);}
+.app-row.app-mod{display:block;}
+.app-check{width:40px;height:40px;flex-shrink:0;border-radius:50%;border:2px solid var(--border);background:none;color:transparent;font-size:18px;font-weight:700;cursor:pointer;}
+.app-check.on{border-color:var(--green);background:var(--green-dim);color:var(--green);}
+.app-txt{flex:1;min-width:0;font-size:14px;line-height:1.5;color:var(--white);word-break:break-word;}
+.app-t{white-space:pre-wrap;}
+.app-txt.fatto .app-t{text-decoration:line-through;color:var(--muted);}
+.app-meta{font-size:12px;color:var(--muted);margin-top:4px;}
+.app-meta .scad{color:var(--amber);font-weight:700;}
+.app-meta .scaduto{color:var(--red);font-weight:700;}
+.app-orig{font-size:12px;color:var(--muted);font-style:italic;margin-top:4px;}
+.app-btns{display:flex;gap:4px;flex-shrink:0;}
+.app-btns button{width:40px;height:40px;background:none;border:1px solid var(--border);border-radius:var(--r-sm);font-size:16px;cursor:pointer;}
+.app-fatti{display:block;width:100%;min-height:44px;margin-top:10px;background:none;border:1px dashed var(--border);border-radius:var(--r-sm);color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer;}
+.app-vuoto{font-size:13px;color:var(--muted);padding:6px 0;}
 .doc-prev{display:block;max-width:100%;max-height:220px;margin:0 auto 12px;border-radius:6px;}
 .doc-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);}
 .doc-row:last-child{border-bottom:none;}
@@ -155,6 +182,14 @@ textarea{resize:none;min-height:80px;line-height:1.6;}
     <div class="section">
       <div class="sec-title"><div class="sec-icon">📍</div>Dati cantiere</div>
       <div id="det-info"></div>
+    </div>
+
+    <div class="section" id="sec-app" style="display:none">
+      <div class="sec-title"><div class="sec-icon">🗒️</div>Appunti
+        <span id="app-tot" style="margin-left:auto;font-size:12px;color:var(--muted);font-family:Epilogue,sans-serif;text-transform:none;letter-spacing:0;font-weight:400"></span>
+      </div>
+      <div id="app-nuovo" class="app-nuovo"></div>
+      <div id="app-list"></div>
     </div>
 
     <div class="section">
@@ -475,6 +510,7 @@ function apriCantiere(id){
   aggiornaBottoni();
   renderDiario();showView('dettaglio');
   caricaDocumenti();
+  caricaAppunti(c.sopralluogoId);
 }
 
 // Scorciatoie al sopralluogo d'origine e al SAL del cantiere, solo se l'utente puo' aprirli
@@ -962,8 +998,153 @@ function mostraOnboarding(){
   div.innerHTML = '<strong>🏗️ Cantiere</strong>: qui trovi i dati del cantiere e il diario dei lavori, ricavato dai rapportini degli operai. Puoi scaricare il singolo rapportino in PDF con il pulsante 📥.<br><br><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:#D4511E"><input type="checkbox" onchange="if(this.checked){document.getElementById(\'ob-banner\').remove();localStorage.setItem(\'ob_cant\',\'1\');if(cpUser.email)localStorage.setItem(\'ob_cant_\'+cpUser.email,\'1\');}"> ✓ Ho capito, non mostrare più</label>';
   document.body.appendChild(div);
 }
+// ── APPUNTI DI COMMESSA ──
+// Tabella appunti_commessa (non dati): note della direzione e da fare con scadenza,
+// agganciati all'id interno del sopralluogo; il cantiere li ritrova da sopralluogoId.
+// Vede e scrive chi ha vede_appunti() / scrive_appunti() vero sul server (oggi solo
+// l'admin): per allargare basta cambiare quelle funzioni, non questa pagina.
+// Nessun delete: si marca eliminato. Niente coda offline: senza linea non si salva.
+// La frase dettata (testo_originale) la tiene il server, qui si mostra e basta.
+const APP_TIPI = {NOTA:'Nota', DA_FARE:'Da fare'};
+let appunti = [], appSop = null, appVede = false, appScrive = false;
+let appNuovoTipo = 'NOTA', appInModifica = null, appVediFatti = false, appFormAperto = false;
+
+async function permessiAppunti(){
+  if(!db) return;
+  const [v, s] = await Promise.all([db.rpc('vede_appunti'), db.rpc('scrive_appunti')]);
+  appVede = !v.error && v.data === true;
+  appScrive = !s.error && s.data === true;
+  if(appSop) caricaAppunti(appSop);
+}
+async function caricaAppunti(sopId){
+  appSop = sopId || null; appunti = []; appInModifica = null; appVediFatti = false; appFormAperto = false;
+  const sez = g('sec-app'); if(!sez) return;
+  sez.style.display = (appVede && appSop) ? '' : 'none';
+  if(!appVede || !appSop) return;
+  g('app-list').innerHTML = '<div class="app-vuoto">Caricamento...</div>';
+  renderNuovoAppunto();
+  const {data, error} = await db.from('appunti_commessa').select('*')
+    .eq('sopralluogo_id', sopId).eq('eliminato', false).order('creato_il', {ascending:false});
+  if(appSop !== sopId) return;
+  if(error){ console.error('appunti', error); g('app-list').innerHTML = `<div class="app-vuoto">Appunti non letti: ${esc(error.message)}</div>`; return; }
+  appunti = data || [];
+  renderAppunti();
+}
+function oggiAppIso(){ const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function renderNuovoAppunto(){
+  const box = g('app-nuovo'); if(!box) return;
+  if(!appScrive){ box.innerHTML = ''; box.style.display = 'none'; return; }
+  box.style.display = '';
+  box.classList.toggle('chiuso', !appFormAperto);
+  if(!appFormAperto){ box.innerHTML = `<button type="button" class="app-apri" onclick="apriNuovoAppunto()">+ Nuovo appunto</button>`; return; }
+  box.innerHTML = `<div class="app-tipi">${Object.entries(APP_TIPI).map(([k, n]) =>
+      `<button type="button" class="${k === appNuovoTipo ? 'on' : ''}" onclick="tipoNuovoAppunto('${k}')">${n}</button>`).join('')}</div>
+    <div class="fg"><label for="app-testo">${appNuovoTipo === 'DA_FARE' ? 'Cosa fare' : 'Nota'}</label>
+      <textarea id="app-testo" placeholder="${appNuovoTipo === 'DA_FARE' ? 'Es. avvisare Fabio della consegna' : 'Es. serve ponteggio sul lato cortile'}"></textarea></div>
+    ${appNuovoTipo === 'DA_FARE' ? `<div class="fg"><label for="app-scad">Scadenza (facoltativa)</label><input type="date" id="app-scad"></div>` : ''}
+    <div class="app-az"><button type="button" onclick="chiudiNuovoAppunto()">Annulla</button><button type="button" class="pri" id="app-aggiungi" onclick="aggiungiAppunto()">Salva appunto</button></div>`;
+}
+function apriNuovoAppunto(){ appFormAperto = true; renderNuovoAppunto(); if(g('app-testo')) g('app-testo').focus(); }
+function chiudiNuovoAppunto(){ appFormAperto = false; renderNuovoAppunto(); }
+function tipoNuovoAppunto(k){
+  const t = g('app-testo') ? g('app-testo').value : '';
+  appNuovoTipo = k; renderNuovoAppunto();
+  if(g('app-testo')) g('app-testo').value = t;
+}
+function rigaAppunto(a){
+  const i = appunti.indexOf(a);
+  if(appInModifica === a.id) return `<div class="app-row app-mod">
+      <div class="app-tipi">${Object.entries(APP_TIPI).map(([k, n]) =>
+        `<button type="button" class="${k === a._tipo ? 'on' : ''}" onclick="tipoModAppunto(${i},'${k}')">${n}</button>`).join('')}</div>
+      <div class="fg"><label for="app-mod-testo">Testo</label><textarea id="app-mod-testo">${esc(a.testo)}</textarea></div>
+      ${a._tipo === 'DA_FARE' ? `<div class="fg"><label for="app-mod-scad">Scadenza (facoltativa)</label><input type="date" id="app-mod-scad" value="${a.scadenza || ''}"></div>` : ''}
+      <div class="app-az"><button type="button" onclick="annullaModAppunto()">Annulla</button><button type="button" class="pri" onclick="salvaModAppunto(${i})">Salva</button></div>
+    </div>`;
+  const daFare = a.tipo === 'DA_FARE', oggi = oggiAppIso();
+  let scad = '';
+  if(daFare && a.scadenza){
+    const cls = !a.fatto_il && a.scadenza < oggi ? 'scaduto' : (!a.fatto_il && a.scadenza === oggi ? 'scad' : '');
+    scad = `<span class="${cls}">Entro il ${dataIt(a.scadenza)}${cls === 'scaduto' ? ' (scaduto)' : cls === 'scad' ? ' (oggi)' : ''}</span> · `;
+  }
+  const fonte = a.fonte === 'SIRI' ? ' · dettato con Siri' : a.fonte === 'CHAT' ? ' · dalla chat' : '';
+  const fatto = a.fatto_il ? ` · fatto il ${dataIt(a.fatto_il.slice(0, 10))}` : '';
+  const orig = a.testo_originale && a.testo_originale.trim() !== (a.testo || '').trim()
+    ? `<div class="app-orig">Dettato: "${esc(a.testo_originale)}"</div>` : '';
+  return `<div class="app-row">
+      ${daFare ? `<button type="button" class="app-check${a.fatto_il ? ' on' : ''}" ${appScrive ? `onclick="fattoAppunto(${i})"` : 'disabled'} aria-label="${a.fatto_il ? 'Segna come da fare' : 'Segna come fatto'}">✓</button>` : ''}
+      <div class="app-txt${a.fatto_il ? ' fatto' : ''}"><div class="app-t">${esc(a.testo)}</div><div class="app-meta">${scad}${a.autore_nome ? esc(a.autore_nome) + ', ' : ''}${dataIt((a.creato_il || '').slice(0, 10))}${fonte}${fatto}</div>${orig}</div>
+      ${appScrive ? `<div class="app-btns"><button type="button" onclick="modificaAppunto(${i})" title="Modifica" aria-label="Modifica">✏️</button><button type="button" onclick="eliminaAppunto(${i})" title="Elimina" aria-label="Elimina">🗑</button></div>` : ''}
+    </div>`;
+}
+function renderAppunti(){
+  const el = g('app-list'); if(!el) return;
+  const aperti = appunti.filter(a => a.tipo === 'DA_FARE' && !a.fatto_il)
+    .sort((x, y) => (x.scadenza || '9999').localeCompare(y.scadenza || '9999'));
+  const note = appunti.filter(a => a.tipo === 'NOTA');
+  const fatti = appunti.filter(a => a.tipo === 'DA_FARE' && a.fatto_il)
+    .sort((x, y) => (y.fatto_il || '').localeCompare(x.fatto_il || ''));
+  const tot = g('app-tot');
+  if(tot) tot.textContent = aperti.length ? aperti.length + ' da fare' : (appunti.length ? appunti.length + (appunti.length === 1 ? ' appunto' : ' appunti') : '');
+  if(!appunti.length){ el.innerHTML = '<div class="app-vuoto">Nessun appunto</div>'; return; }
+  el.innerHTML =
+    (aperti.length ? `<div class="app-gruppo">Da fare</div>${aperti.map(rigaAppunto).join('')}` : '') +
+    (note.length ? `<div class="app-gruppo">Note</div>${note.map(rigaAppunto).join('')}` : '') +
+    (fatti.length ? `<button type="button" class="app-fatti" onclick="appVediFatti=!appVediFatti;renderAppunti()">${appVediFatti ? 'Nascondi' : 'Mostra'} i fatti (${fatti.length})</button>${appVediFatti ? fatti.map(rigaAppunto).join('') : ''}` : '');
+}
+async function aggiungiAppunto(){
+  if(!appScrive || !appSop) return;
+  const testo = (g('app-testo').value || '').trim();
+  if(!testo){ toast('Scrivi il testo dell\'appunto', 'err'); return; }
+  if(!db){ toast('Nessuna connessione: appunto non salvato', 'err'); return; }
+  const rec = {sopralluogo_id: appSop, tipo: appNuovoTipo, testo, fonte: 'APP',
+    scadenza: appNuovoTipo === 'DA_FARE' && g('app-scad') && g('app-scad').value ? g('app-scad').value : null};
+  const btn = g('app-aggiungi'); btn.disabled = true;
+  const {data, error} = await db.from('appunti_commessa').insert(rec).select().single();
+  btn.disabled = false;
+  if(error){
+    toast(error.code === '23503' ? 'Il sopralluogo non risulta ancora sul server: sincronizza e riprova' : 'Appunto non salvato: ' + error.message, 'err');
+    return;
+  }
+  appunti.unshift(data); appFormAperto = false; renderNuovoAppunto();
+  renderAppunti(); toast('✓ Appunto salvato', 'ok');
+}
+// Scrive sul server solo i campi passati; la riga in pagina si aggiorna con quella del server
+async function aggiornaAppunto(i, campi, msgOk){
+  const a = appunti[i]; if(!a || !appScrive) return false;
+  if(!db){ toast('Nessuna connessione: modifica non salvata', 'err'); return false; }
+  const {data, error} = await db.from('appunti_commessa').update(campi).eq('id', a.id).select().single();
+  if(error){ toast('Modifica non salvata: ' + error.message, 'err'); return false; }
+  appunti[i] = data; if(msgOk) toast(msgOk, 'ok');
+  return true;
+}
+async function fattoAppunto(i){
+  const a = appunti[i]; if(!a) return;
+  if(await aggiornaAppunto(i, {fatto_il: a.fatto_il ? null : new Date().toISOString()}, a.fatto_il ? 'Riaperto' : '✓ Fatto')) renderAppunti();
+}
+function modificaAppunto(i){ const a = appunti[i]; a._tipo = a.tipo; appInModifica = a.id; renderAppunti(); }
+function tipoModAppunto(i, k){
+  const a = appunti[i]; const t = g('app-mod-testo').value; a._tipo = k; renderAppunti();
+  g('app-mod-testo').value = t;
+}
+function annullaModAppunto(){ appInModifica = null; renderAppunti(); }
+async function salvaModAppunto(i){
+  const a = appunti[i]; const testo = (g('app-mod-testo').value || '').trim();
+  if(!testo){ toast('Il testo non puo\' essere vuoto', 'err'); return; }
+  const campi = {tipo: a._tipo, testo,
+    scadenza: a._tipo === 'DA_FARE' && g('app-mod-scad') && g('app-mod-scad').value ? g('app-mod-scad').value : null};
+  if(a._tipo !== 'DA_FARE') campi.fatto_il = null;
+  if(await aggiornaAppunto(i, campi, '✓ Appunto aggiornato')){ appInModifica = null; renderAppunti(); }
+}
+async function eliminaAppunto(i){
+  const a = appunti[i]; if(!a) return;
+  if(!confirm('Eliminare questo appunto?\n\n' + a.testo.slice(0, 120))) return;
+  if(await aggiornaAppunto(i, {eliminato: true}, 'Appunto eliminato')){ appunti.splice(i, 1); renderAppunti(); }
+}
+
 // ── INIT ──
 initDB();
+// Appunti di commessa: solo chi li vede sul server (oggi l'admin)
+permessiAppunti().catch(()=>{});
 // Migrazione: popola titolo dai sopralluoghi collegati
 (function migraTitoli(){
   // Salva solo i cantieri a cui ha aggiunto il titolo, mai l'elenco intero

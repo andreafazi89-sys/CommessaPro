@@ -67,7 +67,7 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     e salva con un pulsante (niente coda offline); gli altri lo vedono in sola lettura.
     Copia locale in `cp_preventivi_stato`, solo cache di lettura.
   - Appunti di commessa (dal 27/12/2026, SQL `sql/2026-12-27_appunti_commessa*.sql`,
-    applicato sul DB; pagine non ancora toccate): tabella `appunti_commessa`
+    applicato sul DB): tabella `appunti_commessa`
     (id uuid, `sopralluogo_id` = id interno come in `preventivi_stato`, tipo NOTA|DA_FARE|
     DA_SMISTARE, testo, `testo_originale` = frase dettata, mai modificabile, scadenza,
     fatto_il, fonte APP|CHAT|SIRI, `calendario_evento_id` per la copia su Google Calendar,
@@ -77,6 +77,11 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     perche' `cantieri_v1` lo leggono gli operai. Senza sopralluogo solo DA_SMISTARE.
     Vede e scrive solo l'admin (`vede_appunti()`, `scrive_appunti()`: per allargare basta
     cambiare quelle funzioni). Nessun delete. Compresa nel backup notturno interno.
+    Riquadro "Appunti" (stesso codice in `sopralluogo.html` e `cantiere.html`, cantiere da
+    `sopralluogoId`): compare solo se `vede_appunti()`; Da fare aperti per scadenza (scaduto
+    in rosso, oggi in ambra), Note, Fatti nascosti; "+ Nuovo appunto", modifica, fatto,
+    elimina (marca `eliminato`) solo con `scrive_appunti()`. Mostra la frase dettata se
+    diversa dal testo. Niente copia locale ne' coda offline: senza linea non si salva.
 - `sal.html`, "Esporta" (dal 16/11/2026): Report PDF dei SAL fatto come quello del
   sopralluogo (jsPDF, `LOGO_REPORT`, `COLORI_REPORT`, nessun URL nel PDF). Spunte per
   sezione: Cliente (cliente e commessa, con le firme), Cantiere, Descrizione lavori,
