@@ -49,7 +49,7 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
   - Stato dei preventivi (dal 27/12/2026, SQL `sql/2026-12-27_preventivi_stato*.sql`):
     tabella `preventivi_stato`, una riga per sopralluogo (`sopralluogo_id` = id interno
     del sopralluogo, non il codice commessa), `stato` DA_FARE|IN_LAVORAZIONE|INVIATO|
-    ACCETTATO|RIFIUTATO|NON_SERVE, `data_invio`, `data_esito`, `aggiornato_da/_nome/_il`
+    ACCETTATO|RIFIUTATO|NON_SERVE|IN_SOSPESO (fermi o in standby, dal 27/12/2026), `data_invio`, `data_esito`, `aggiornato_da/_nome/_il`
     (li mette il trigger). Fuori da `sopralluoghi_v3` perche' una copia vecchia dell'app
     non deve sovrascrivere lo stato. Nessun importo. Ogni cambio va in
     `preventivi_stato_storico` (solo trigger). Vedono admin, direzione, ufficio
