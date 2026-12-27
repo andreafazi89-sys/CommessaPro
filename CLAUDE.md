@@ -66,8 +66,8 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     Riquadro Preventivo nella scheda: chi ha `modifica_preventivi()` sceglie stato e date
     e salva con un pulsante (niente coda offline); gli altri lo vedono in sola lettura.
     Copia locale in `cp_preventivi_stato`, solo cache di lettura.
-  - Appunti di commessa (SQL pronto il 27/12/2026, `sql/2026-12-27_appunti_commessa*.sql`,
-    DA APPLICARE dopo l'ok di Andrea; pagine non ancora toccate): tabella `appunti_commessa`
+  - Appunti di commessa (dal 27/12/2026, SQL `sql/2026-12-27_appunti_commessa*.sql`,
+    applicato sul DB; pagine non ancora toccate): tabella `appunti_commessa`
     (id uuid, `sopralluogo_id` = id interno come in `preventivi_stato`, tipo NOTA|DA_FARE|
     DA_SMISTARE, testo, `testo_originale` = frase dettata, mai modificabile, scadenza,
     fatto_il, fonte APP|CHAT|SIRI, `calendario_evento_id` per la copia su Google Calendar,
