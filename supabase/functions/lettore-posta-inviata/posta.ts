@@ -20,7 +20,7 @@ export type Impostazioni = {
   utente: string;
   password: string;
   cartella?: string | null;
-  giorni: number;
+  dal: Date; // mail inviate da questo giorno in poi (IMAP SINCE conta solo la data)
 };
 
 export async function leggiInviata(imp: Impostazioni): Promise<{ esaminate: number; preventivi: Mail[] }> {
@@ -40,8 +40,7 @@ export async function leggiInviata(imp: Impostazioni): Promise<{ esaminate: numb
     }
     const lock = await client.getMailboxLock(cartella, { readOnly: true });
     try {
-      const dal = new Date(Date.now() - imp.giorni * 86400000);
-      const uids = (await client.search({ since: dal }, { uid: true })) || [];
+      const uids = (await client.search({ since: imp.dal }, { uid: true })) || [];
       const preventivi: Mail[] = [];
       let esaminate = 0;
       if (uids.length) {

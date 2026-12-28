@@ -2,7 +2,8 @@
 -- Gli stati gia' segnati dalle mail restano (nello storico hanno autore "Da mail").
 -- Prima del drop copia il registro in una tabella di backup (non accessibile dall'app).
 begin;
-select cron.unschedule(jobid) from cron.job where jobname = 'lettore-posta-inviata';
+select cron.unschedule(jobid) from cron.job where jobname in ('lettore-posta-14', 'lettore-posta-18');
+drop function if exists public.lettore_posta_chiama(text);
 create table public.backup_preventivi_mail_rollback as select * from public.preventivi_mail;
 alter table public.backup_preventivi_mail_rollback enable row level security;
 revoke all on public.backup_preventivi_mail_rollback from anon, authenticated;

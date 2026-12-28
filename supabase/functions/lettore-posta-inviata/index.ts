@@ -1,4 +1,4 @@
-// Edge Function "lettore-posta-inviata": ogni 10 minuti (job pg_cron, vedi
+// Edge Function "lettore-posta-inviata": alle 14:00 e alle 18:10 ora di Roma (job pg_cron, vedi
 // sql/2026-12-28_preventivi_da_mail_ATTIVA.sql) guarda la Posta inviata della casella
 // Aruba di Andrea via IMAP e, per ogni mail con un allegato PREV-P0000-..., chiama
 // segna_inviato_da_mail() sul database, che decide se segnare Inviato il preventivo.
@@ -14,9 +14,21 @@
 import { createClient } from '@supabase/supabase-js';
 import { leggiInviata } from './posta.ts';
 
-const GIORNI_INDIETRO = 3; // le mail gia' lette vengono riconosciute dal registro
+// Da quando leggere: dall'ultimo controllo riuscito meno un giorno di margine (le mail gia'
+// lette le riconosce il registro), cosi' un controllo saltato o una settimana di chiusura non
+// perdono nulla. Primo avvio: ultimi 3 giorni. Mai oltre 45 giorni.
+const GIORNI_PRIMO_AVVIO = 3;
+const GIORNI_MARGINE = 1;
+const GIORNI_MASSIMI = 45;
+const GIORNO = 86400000;
 
-function impostazioni() {
+function daQuando(ultimoOk: string | null): Date {
+  const adesso = Date.now();
+  const inizio = ultimoOk ? new Date(ultimoOk).getTime() - GIORNI_MARGINE * GIORNO : adesso - GIORNI_PRIMO_AVVIO * GIORNO;
+  return new Date(Math.max(inizio, adesso - GIORNI_MASSIMI * GIORNO));
+}
+
+function impostazioni(dal: Date) {
   const utente = Deno.env.get('IMAP_UTENTE');
   const password = Deno.env.get('IMAP_PASSWORD');
   if (!utente || !password) throw new Error('Mancano i segreti IMAP_UTENTE o IMAP_PASSWORD');
@@ -27,7 +39,7 @@ function impostazioni() {
     utente,
     password,
     cartella: Deno.env.get('IMAP_CARTELLA') || null,
-    giorni: GIORNI_INDIETRO,
+    dal,
   };
 }
 
@@ -46,7 +58,9 @@ Deno.serve(async (req) => {
   if (!puoPartire) return risposta(403, { errore: 'Codice non valido o lettura troppo ravvicinata' });
 
   try {
-    const { esaminate, preventivi } = await leggiInviata(impostazioni());
+    const { data: stato, error: errStato } = await sb.from('lettore_posta').select('ultimo_ok').eq('id', 1).single();
+    if (errStato) throw new Error('lettore_posta: ' + errStato.message);
+    const { esaminate, preventivi } = await leggiInviata(impostazioni(daQuando(stato.ultimo_ok)));
     const esiti = [];
     for (const mail of preventivi) {
       const { data, error } = await sb.rpc('segna_inviato_da_mail', mail);
