@@ -4,3 +4,8 @@
 
 [functions.commessapro-mcp]
 verify_jwt = false
+
+# lettore-posta-inviata: la chiama solo il job pg_cron con il codice x-lettore-token,
+# verificato dalla funzione stessa (lettore_posta_avvio sul database).
+[functions.lettore-posta-inviata]
+verify_jwt = false

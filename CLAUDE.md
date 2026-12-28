@@ -82,6 +82,21 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     in rosso, oggi in ambra), Note, Fatti nascosti; "+ Nuovo appunto", modifica, fatto,
     elimina (marca `eliminato`) solo con `scrive_appunti()`. Mostra la frase dettata se
     diversa dal testo. Niente copia locale ne' coda offline: senza linea non si salva.
+  - Preventivo Inviato dalla Posta inviata (dal 28/12/2026, PR in prova, NON ancora attivo):
+    Edge Function `supabase/functions/lettore-posta-inviata` (`index.ts`, `posta.ts` IMAP con
+    imapflow, `logica.ts` pura), `verify_jwt = false`. Ogni 10 minuti (pg_cron + pg_net,
+    `sql/2026-12-28_preventivi_da_mail_ATTIVA.sql`) legge in sola lettura la Posta inviata
+    Aruba di Andrea (imaps.aruba.it): solo intestazioni e NOMI degli allegati, mai i PDF.
+    Password solo nei segreti delle Edge Function (`IMAP_UTENTE`, `IMAP_PASSWORD`), messa da
+    Andrea. Una mail con allegato `PREV-P0000-...` va a `segna_inviato_da_mail()` (solo
+    service_role): numero cercato tra i sopralluoghi non eliminati (se doppio si scartano gli
+    archiviati); nessuno o piu' di uno, PDF senza numero: DA_ABBINARE; solo destinatari dello
+    stesso dominio: INTERNA; nessuno stato, Da fare, In lavorazione, In sospeso -> INVIATO con
+    la data della mail (autore "Da mail"); Inviato -> REINVIO, data all'ultimo invio
+    (`v_reinvio_sposta_data`); Accettato, Rifiutato, Non serve mai toccati. Registro
+    `preventivi_mail` (niente corpo ne' PDF) e stato `lettore_posta` (ultimo ok/errore), in
+    lettura solo per `modifica_preventivi()`. Codice tra cron e funzione nel Vault
+    (`lettore_posta_token`), al massimo un avvio ogni 4 minuti. SQL `sql/2026-12-28_preventivi_da_mail*.sql`.
   - Connettore MCP per Claude (dal 28/12/2026, PR in prova, NON ancora attivo):
     Edge Function `supabase/functions/commessapro-mcp` (`index.ts` ingresso, `strumenti.ts`,
     `logica.ts` pura), `verify_jwt = false` in `supabase/config.toml`. Accesso con il server

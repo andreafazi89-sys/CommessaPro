@@ -1,0 +1,51 @@
+// Parti pure del lettore (nessuna rete): si provano in locale con
+// node --experimental-strip-types.
+
+// Nomi possibili della Posta inviata, se il server non la segnala come \Sent
+const NOMI_INVIATA = ['sent', 'inbox.sent', 'posta inviata', 'inbox.posta inviata',
+  'inviata', 'inviati', 'sent items', 'elementi inviati', 'sent messages'];
+
+type Cartella = { path: string; name?: string; specialUse?: string };
+
+// Sceglie la cartella da leggere: quella indicata nei segreti (IMAP_CARTELLA), poi quella
+// che il server segnala come Posta inviata, poi per nome.
+export function cartellaInviata(cartelle: Cartella[], preferita?: string | null): string | null {
+  if (preferita) {
+    const c = cartelle.find((x) => x.path === preferita);
+    return c ? c.path : null;
+  }
+  const speciale = cartelle.find((x) => x.specialUse === '\\Sent');
+  if (speciale) return speciale.path;
+  const perNome = cartelle.find((x) =>
+    NOMI_INVIATA.includes(x.path.toLowerCase()) || NOMI_INVIATA.includes((x.name || '').toLowerCase()));
+  return perNome ? perNome.path : null;
+}
+
+type Parte = {
+  type?: string;
+  parameters?: Record<string, string>;
+  dispositionParameters?: Record<string, string>;
+  childNodes?: Parte[];
+};
+
+// Nomi degli allegati letti dalla struttura della mail (BODYSTRUCTURE): il contenuto
+// dei file non viene mai scaricato.
+export function nomiAllegati(parte: Parte | undefined | null): string[] {
+  if (!parte) return [];
+  const nomi: string[] = [];
+  const nome = parte.dispositionParameters?.filename || parte.parameters?.name;
+  if (nome) nomi.push(nome);
+  for (const figlio of parte.childNodes || []) nomi.push(...nomiAllegati(figlio));
+  return nomi;
+}
+
+// Interessa solo una mail con almeno un allegato PREV... (il resto lo decide il database)
+export function haPreventivo(nomi: string[]): boolean {
+  return nomi.some((n) => /PREV/i.test(n));
+}
+
+type Indirizzo = { address?: string };
+export function indirizzi(...liste: (Indirizzo[] | undefined)[]): string[] {
+  const tutti = liste.flatMap((l) => l || []).map((a) => (a.address || '').trim().toLowerCase()).filter(Boolean);
+  return [...new Set(tutti)];
+}
