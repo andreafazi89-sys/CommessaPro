@@ -82,6 +82,17 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     in rosso, oggi in ambra), Note, Fatti nascosti; "+ Nuovo appunto", modifica, fatto,
     elimina (marca `eliminato`) solo con `scrive_appunti()`. Mostra la frase dettata se
     diversa dal testo. Niente copia locale ne' coda offline: senza linea non si salva.
+  - Connettore MCP per Claude (dal 28/12/2026, PR in prova, NON ancora attivo):
+    Edge Function `supabase/functions/commessapro-mcp` (`index.ts` ingresso, `strumenti.ts`,
+    `logica.ts` pura), `verify_jwt = false` in `supabase/config.toml`. Accesso con il server
+    OAuth 2.1 di Supabase Auth (registrazione dinamica, chiave di firma JWT asimmetrica) e
+    pagina di consenso `oauth-consent.html` (login, poi Consenti/Rifiuta; solo l'admin).
+    Strumenti: `cerca_commessa` e `leggi_appunti` (sola lettura, `readOnlyHint`),
+    `aggiungi_appunto` (solo insert in `appunti_commessa`, fonte CHAT, senza commessa certa
+    va in DA_SMISTARE). Ogni strumento rifiuta chi non passa `scrive_appunti()`, oltre alle RLS.
+    Mai rapportini, `cantieri_v1`, `sopralluoghi_v3`, rubrica in scrittura. Le scadenze su
+    Google Calendar le crea Claude con il connettore Calendar e passa l'id dell'evento.
+    Prova locale: `node --experimental-strip-types` con client Supabase finto.
 - `sal.html`, "Esporta" (dal 16/11/2026): Report PDF dei SAL fatto come quello del
   sopralluogo (jsPDF, `LOGO_REPORT`, `COLORI_REPORT`, nessun URL nel PDF). Spunte per
   sezione: Cliente (cliente e commessa, con le firme), Cantiere, Descrizione lavori,
