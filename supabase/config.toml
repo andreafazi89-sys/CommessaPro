@@ -1,0 +1,6 @@
+# Impostazioni delle Edge Functions di CommessaPro (solo le funzioni, non il resto del progetto).
+# verify_jwt = false: il controllo del login lo fa la funzione stessa (withSupabase),
+# il gateway deve lasciar passare la richiesta di scoperta OAuth senza token.
+
+[functions.commessapro-mcp]
+verify_jwt = false
