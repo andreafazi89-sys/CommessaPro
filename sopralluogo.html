@@ -140,6 +140,9 @@ input[type="file"]{display:none;}
 .mail-voce .data{font-size:12px;color:var(--muted);}
 .mail-voce .ogg{font-weight:700;margin:2px 0;color:var(--white);word-break:break-word;}
 .mail-voce .pdf{font-size:12px;font-family:monospace;background:var(--surface2);padding:3px 6px;border-radius:6px;display:inline-block;margin:4px 4px 0 0;word-break:break-all;}
+.mail-voce .titolo-prev{font-weight:700;font-size:15px;color:var(--white);}
+.mail-voce .pdf.mio{border:1px solid var(--amber);}
+.mail-voce .altri{font-size:12px;color:var(--muted);margin-top:6px;}
 .mail-voce .motivo{font-size:12px;color:var(--amber);font-weight:700;margin:6px 0 8px;}
 .mail-voce select{width:100%;min-height:44px;padding:10px 12px;font-size:15px;}
 .mail-btns{display:flex;gap:8px;margin-top:8px;}
@@ -1541,16 +1544,25 @@ async function caricaPermessoPrev(){
 // Le vede e le sistema solo chi ha modifica_preventivi() (oggi l'admin): "Abbina e segna
 // Inviato" (abbina_mail_preventivo, stesse regole del lettore) oppure "Non e' un preventivo"
 // (scarta_mail_preventivo). Sopra c'e' l'esito dell'ultimo controllo (tabella lettore_posta).
-let mailAbbinare = [], statoPosta = null, mailAperte = false;
+// Il registro ha una riga per ogni PREV di una mail: due preventivi nella stessa mail sono due
+// voci separate, ognuna con la sua commessa. Per ogni voce si mostra il suo PDF e, a parte,
+// gli altri PDF della stessa mail con il loro esito (mailSorelle).
+let mailAbbinare = [], mailSorelle = {}, statoPosta = null, mailAperte = false;
 async function caricaMailPrev(){
   if(!db || !puoModPrev){ mailAbbinare = []; statoPosta = null; return; }
   const [m, l] = await Promise.all([
-    db.from('preventivi_mail').select('id,data_mail,destinatari,oggetto,allegati,codice,dettaglio')
+    db.from('preventivi_mail').select('id,message_id,data_mail,destinatari,oggetto,allegati,codice,dettaglio')
       .eq('esito','DA_ABBINARE').order('data_mail'),
     db.from('lettore_posta').select('*').eq('id',1).maybeSingle()
   ]);
   if(m.error){ console.warn('preventivi_mail:', m.error.message); return; }
   mailAbbinare = m.data || [];
+  mailSorelle = {};
+  const ids=[...new Set(mailAbbinare.map(x => x.message_id))];
+  if(ids.length){
+    const r = await db.from('preventivi_mail').select('id,message_id,codice,esito,dettaglio').in('message_id', ids);
+    if(!r.error) (r.data||[]).forEach(x => { (mailSorelle[x.message_id] = mailSorelle[x.message_id] || []).push(x); });
+  }
   statoPosta = l.error ? null : l.data;
   renderLista();
 }
@@ -1575,6 +1587,34 @@ function opzioniCommessa(codice){
     + (primi.length ? `<optgroup label="Con P${esc(codice)}">${primi.map(opz).join('')}</optgroup><optgroup label="Tutte">` : '')
     + altri.map(opz).join('') + (primi.length ? '</optgroup>' : '');
 }
+// PDF della voce: quello col suo numero (PREV-P0176-...); senza numero tutti i PREV
+function pdfDellaVoce(m){
+  const prev=(m.allegati||[]).filter(a => /PREV/i.test(a));
+  if(!m.codice) return prev;
+  return prev.filter(a => new RegExp('PREV[-_ ]*P'+m.codice,'i').test(a));
+}
+function esitoSorella(x){
+  if(x.esito==='DA_ABBINARE') return 'da abbinare, ha la sua voce qui sotto';
+  if(x.esito==='ABBINATA') return 'gia\' abbinato';
+  if(x.esito==='SCARTATA') return 'tolto, non era un preventivo';
+  if(x.esito==='SEGNATO' || x.esito==='REINVIO') return 'segnato Inviato da solo';
+  if(x.esito==='GIA_INVIATO') return 'era gia\' Inviato';
+  if(x.esito==='IGNORATA_STATO'){
+    const st=/Stato (\w+)/.exec(x.dettaglio||''); const nomi={ACCETTATO:'Accettato',RIFIUTATO:'Rifiutato',NON_SERVE:'Non serve'};
+    return (st && nomi[st[1]] ? nomi[st[1]] : 'stato') + ', non toccato';
+  }
+  return x.esito;
+}
+function altriPdf(m){
+  const miei=pdfDellaVoce(m);
+  const sorelle=(mailSorelle[m.message_id]||[]).filter(x => x.id!==m.id && x.codice);
+  const altri=(m.allegati||[]).filter(a => /PREV/i.test(a) && !miei.includes(a));
+  if(!altri.length) return '';
+  return `<div class="altri">Nella stessa mail anche ${altri.map(a => {
+    const x=sorelle.find(y => new RegExp('PREV[-_ ]*P'+y.codice,'i').test(a));
+    return `<span class="pdf">${esc(a)}</span>${x?' ('+esc(esitoSorella(x))+')':''}`;
+  }).join('; ')}. La commessa scelta qui vale solo per il PDF sopra.</div>`;
+}
 function barraMail(){
   if(!puoModPrev || mostraArchiviati) return '';
   const n=mailAbbinare.length;
@@ -1583,15 +1623,17 @@ function barraMail(){
   h = `<button class="prev-avviso" onclick="mailAperte=!mailAperte;renderLista()">📧 ${n} mail di preventivo da abbinare: ${mailAperte?'chiudi':'mostra'}</button>` + h;
   if(!mailAperte) return h;
   return h + `<div class="mail-pan"><h3>Mail di preventivo da abbinare</h3>
-    <div class="nota">Scegli la commessa: il preventivo diventa Inviato con la data della mail.</div>
-    ${mailAbbinare.map(m => `<div class="mail-voce">
+    <div class="nota">Una voce per ogni preventivo: scegli la sua commessa e diventa Inviato con la data della mail. Se una mail aveva due preventivi, trovi due voci.</div>
+    ${mailAbbinare.map(m => { const nome=m.codice?'P'+esc(m.codice):'senza numero'; return `<div class="mail-voce">
+      <div class="titolo-prev">Preventivo ${nome}</div>
+      <div>${pdfDellaVoce(m).map(a => `<span class="pdf mio">${esc(a)}</span>`).join('')}</div>
       <div class="data">${dataOraIt(m.data_mail)}${(m.destinatari||[]).length?' · a '+esc(m.destinatari.join(', ')):''}</div>
       <div class="ogg">${esc(m.oggetto||'(senza oggetto)')}</div>
-      <div>${(m.allegati||[]).map(a => `<span class="pdf">${esc(a)}</span>`).join('')}</div>
+      ${altriPdf(m)}
       <div class="motivo">${esc(m.dettaglio||'Commessa non riconosciuta')}</div>
-      <select id="mail-sop-${m.id}" aria-label="Commessa della mail">${opzioniCommessa(m.codice)}</select>
-      <div class="mail-btns"><button type="button" class="ok" onclick="abbinaMail(${m.id}, this)">Abbina e segna Inviato</button><button type="button" onclick="scartaMail(${m.id}, this)">Non è un preventivo</button></div>
-    </div>`).join('')}</div>`;
+      <select id="mail-sop-${m.id}" aria-label="Commessa del preventivo ${nome}">${opzioniCommessa(m.codice)}</select>
+      <div class="mail-btns"><button type="button" class="ok" onclick="abbinaMail(${m.id}, this)">Abbina ${nome} e segna Inviato</button><button type="button" onclick="scartaMail(${m.id}, this)">Non è un preventivo</button></div>
+    </div>`; }).join('')}</div>`;
 }
 async function abbinaMail(id, btn){
   const sop=(g('mail-sop-'+id)||{}).value;
@@ -1605,12 +1647,14 @@ async function abbinaMail(id, btn){
   await caricaMailPrev().catch(()=>{});
 }
 async function scartaMail(id, btn){
-  if(!confirm('Non è un preventivo? La mail non comparirà più qui.')) return;
+  const m=mailAbbinare.find(x => x.id===id);
+  const nome=m && m.codice ? 'Il PDF P'+m.codice : 'Questo PDF';
+  if(!confirm(nome+' non è un preventivo? Non comparirà più qui (gli altri PDF della stessa mail restano come sono).')) return;
   if(!db){ toast('Nessuna connessione','err'); return; }
   btn.disabled=true;
   const {error} = await db.rpc('scarta_mail_preventivo', {p_id:id});
   if(error){ btn.disabled=false; toast('Non riuscito: '+error.message,'err'); return; }
-  toast('✓ Mail tolta dalle da abbinare','ok');
+  toast('✓ Preventivo tolto dalle da abbinare','ok');
   await caricaMailPrev().catch(()=>{});
 }
 // Giorni interi da una data aaaa-mm-gg a oggi
