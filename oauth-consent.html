@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="robots" content="noindex">
+<link rel="icon" href="logo-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>CommessaPro · Collega Claude</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<link rel="stylesheet" href="stile.css?v=3">
+<style>
+/* Pagina di consenso del server OAuth di Supabase Auth: Claude manda qui
+   per collegare il connettore MCP di CommessaPro (?authorization_id=...). */
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{font-family:var(--font-body,system-ui,sans-serif);background:var(--bg,#fff);color:var(--white,#1A1612);min-height:100vh;}
+.wrap{max-width:420px;margin:0 auto;padding:48px 20px;}
+.logo{font-family:var(--font-head,system-ui,sans-serif);font-size:26px;font-weight:800;margin-bottom:24px;}
+.logo span{color:var(--brick,#D4511E);}
+.card{background:var(--surface,#F5F5F5);border:1px solid var(--border,rgba(0,0,0,.1));border-radius:14px;padding:22px;}
+h1{font-size:18px;margin-bottom:10px;}
+p{font-size:14px;line-height:1.5;margin-bottom:12px;}
+ul{font-size:14px;line-height:1.5;margin:0 0 14px 20px;}
+.muted{color:var(--muted,#888280);font-size:13px;}
+label{display:block;font-size:13px;margin:12px 0 4px;}
+input{width:100%;height:44px;border-radius:10px;border:1px solid var(--border,rgba(0,0,0,.15));padding:0 12px;font-size:16px;background:var(--bg,#fff);color:inherit;}
+.btn{display:block;width:100%;height:46px;border-radius:10px;border:0;font-size:15px;font-weight:600;margin-top:14px;cursor:pointer;}
+.btn-ok{background:var(--brick,#D4511E);color:#fff;}
+.btn-no{background:transparent;border:1px solid var(--border,rgba(0,0,0,.2));color:inherit;}
+.btn:disabled{opacity:.5;}
+.msg{font-size:13px;margin-top:12px;min-height:18px;}
+.msg.error{color:var(--red,#C0392B);}
+.nascosto{display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">Commessa<span>Pro</span></div>
+
+  <div class="card" id="box-attesa"><p>Caricamento…</p></div>
+
+  <div class="card nascosto" id="box-login">
+    <h1>Accedi per collegare Claude</h1>
+    <p class="muted">Usa le stesse credenziali dell'app.</p>
+    <form id="form-login" onsubmit="accedi(event)">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="btn btn-ok" id="btn-accedi" type="submit">Accedi</button>
+    </form>
+    <div class="msg error" id="msg-login"></div>
+  </div>
+
+  <div class="card nascosto" id="box-consenso">
+    <h1 id="titolo-consenso">Collegare Claude a CommessaPro?</h1>
+    <p><b id="nome-client"></b> chiede di usare CommessaPro con l'account <b id="email-utente"></b>.</p>
+    <p>Potrà:</p>
+    <ul>
+      <li>cercare le commesse e leggere appunti e stato del preventivo;</li>
+      <li>aggiungere appunti alle commesse.</li>
+    </ul>
+    <p class="muted">Non potrà modificare o cancellare nulla, né toccare i rapportini. Il collegamento si toglie da Claude, in Connettori.</p>
+    <button class="btn btn-ok" id="btn-consenti" onclick="decidi(true)">Consenti</button>
+    <button class="btn btn-no" id="btn-rifiuta" onclick="decidi(false)">Rifiuta</button>
+    <div class="msg error" id="msg-consenso"></div>
+  </div>
+
+  <div class="card nascosto" id="box-errore">
+    <h1>Collegamento non possibile</h1>
+    <p id="testo-errore"></p>
+    <button class="btn btn-no nascosto" id="btn-rifiuta-err" onclick="decidi(false)">Chiudi e torna a Claude</button>
+  </div>
+</div>
+
+<script>
+const SUPA_URL = 'https://iradzlocobsipjazracw.supabase.co';
+const SUPA_KEY = 'sb_publishable_zFgRrNrmYSORug8N06heow_6vjl0fhH';
+const db = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+const AUTH_ID = new URLSearchParams(location.search).get('authorization_id') || '';
+
+function mostra(id) {
+  ['box-attesa', 'box-login', 'box-consenso', 'box-errore'].forEach(b =>
+    document.getElementById(b).classList.toggle('nascosto', b !== id));
+}
+
+function erroreFinale(testo, puoRifiutare) {
+  document.getElementById('testo-errore').textContent = testo;
+  document.getElementById('btn-rifiuta-err').classList.toggle('nascosto', !puoRifiutare);
+  mostra('box-errore');
+}
+
+async function accedi(ev) {
+  ev.preventDefault();
+  const btn = document.getElementById('btn-accedi');
+  const msg = document.getElementById('msg-login');
+  btn.disabled = true; msg.textContent = '';
+  const { error } = await db.auth.signInWithPassword({
+    email: document.getElementById('email').value.trim(),
+    password: document.getElementById('password').value,
+  });
+  btn.disabled = false;
+  if (error) {
+    msg.textContent = error.message === 'Invalid login credentials' ? 'Email o password non corretti.' : error.message;
+    return;
+  }
+  caricaConsenso();
+}
+
+async function caricaConsenso() {
+  mostra('box-attesa');
+  // Solo l'amministratore puo' collegare Claude (stessa regola degli appunti)
+  const perm = await db.rpc('scrive_appunti');
+  if (perm.error) { erroreFinale('Controllo permessi non riuscito: ' + perm.error.message, true); return; }
+  if (perm.data !== true) { erroreFinale('Il collegamento con Claude e\' riservato all\'amministratore.', true); return; }
+
+  const { data, error } = await db.auth.oauth.getAuthorizationDetails(AUTH_ID);
+  if (error) { erroreFinale('Richiesta non valida o scaduta: riprova da Claude. (' + error.message + ')', false); return; }
+  if (data && data.redirect_url && !data.authorization_id) { location.replace(data.redirect_url); return; }
+  document.getElementById('nome-client').textContent = (data.client && data.client.name) || 'Un\'applicazione';
+  document.getElementById('email-utente').textContent = (data.user && data.user.email) || '';
+  mostra('box-consenso');
+}
+
+async function decidi(consenti) {
+  ['btn-consenti', 'btn-rifiuta', 'btn-rifiuta-err'].forEach(id => document.getElementById(id).disabled = true);
+  const fn = consenti ? db.auth.oauth.approveAuthorization : db.auth.oauth.denyAuthorization;
+  const { data, error } = await fn.call(db.auth.oauth, AUTH_ID, { skipBrowserRedirect: true });
+  if (error || !data || !data.redirect_url) {
+    document.getElementById('msg-consenso').textContent = 'Operazione non riuscita: ' + ((error && error.message) || 'nessuna risposta');
+    ['btn-consenti', 'btn-rifiuta', 'btn-rifiuta-err'].forEach(id => document.getElementById(id).disabled = false);
+    return;
+  }
+  location.replace(data.redirect_url);
+}
+
+// ── INIT ──
+(async function () {
+  if (!AUTH_ID) { erroreFinale('Manca il codice della richiesta. Questa pagina si apre solo dal collegamento in Claude.', false); return; }
+  const { data } = await db.auth.getSession();
+  if (data && data.session) caricaConsenso();
+  else mostra('box-login');
+})();
+</script>
+</body>
+</html>
