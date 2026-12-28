@@ -89,6 +89,12 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     controlla l'ora di Roma, `sql/2026-12-28_preventivi_da_mail_ATTIVA.sql`) legge dall'ultimo
     controllo riuscito meno un giorno, in sola lettura, la Posta inviata
     Aruba di Andrea (imaps.aruba.it): solo intestazioni e NOMI degli allegati, mai i PDF.
+    Andrea sposta le mail inviate nelle cartelle delle commesse (sul server, circa 125): con
+    `TUTTE_LE_CARTELLE = true` in `index.ts` si leggono tutte le cartelle (escluse bozze,
+    cestino, spam, posta in uscita), fuori dalla Posta inviata solo le mail con mittente
+    `IMAP_UTENTE`, ricerca per data di spedizione (SENTSINCE, non cambia spostando la mail),
+    stessa mail in due cartelle contata una volta. `?prova=1&giorni=N` (max 45) legge e
+    risponde senza scrivere nulla sul database.
     Password solo nei segreti delle Edge Function (`IMAP_UTENTE`, `IMAP_PASSWORD`), messa da
     Andrea. Una mail con allegato `PREV-P0000-...` va a `segna_inviato_da_mail()` (solo
     service_role): numero cercato tra i sopralluoghi non eliminati (se doppio si scartano gli
