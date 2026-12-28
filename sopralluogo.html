@@ -243,8 +243,11 @@ input[type="file"]{display:none;}
       </div>
     </div>
 
-    <div class="section">
+    <!-- Lavorazioni richieste: tolta dalle schede nuove (28/12/2026, ripeteva il
+         titolo). Compare solo nelle schede vecchie che hanno gia' un testo qui. -->
+    <div class="section" id="sec-lav" style="display:none">
       <div class="sec-title"><div class="sec-icon">🔨</div>Lavorazioni richieste</div>
+      <div style="font-size:12px;color:var(--muted);margin:-4px 0 8px">Campo delle schede vecchie: nelle nuove non c'è più, usa Titolo e Note.</div>
       <div class="fg"><textarea id="fl" placeholder="Descrivi le lavorazioni richieste dal cliente..." oninput="salva()"></textarea></div>
     </div>
 
@@ -320,7 +323,7 @@ input[type="file"]{display:none;}
   <div class="rep-opzioni" id="rep-opzioni">
     <label><input type="checkbox" id="rep-cliente" checked onchange="aggiornaAnteprima()"> Cliente</label>
     <label><input type="checkbox" id="rep-cantiere" checked onchange="aggiornaAnteprima()"> Cantiere</label>
-    <label><input type="checkbox" id="rep-lavori" checked onchange="aggiornaAnteprima()"> Lavorazioni richieste</label>
+    <label id="rep-lavori-lbl"><input type="checkbox" id="rep-lavori" checked onchange="aggiornaAnteprima()"> Lavorazioni richieste</label>
     <label><input type="checkbox" id="rep-note" checked onchange="aggiornaAnteprima()"> Note aggiuntive</label>
     <label><input type="checkbox" id="rep-foto" checked onchange="aggiornaAnteprima()"> Foto</label>
   </div>
@@ -647,7 +650,7 @@ function eliminaDaScheda(){
 function nuovoSopralluogo(){
   currentId='sop_'+Date.now(); foto=[]; noteVocali=[];
   currentLat=null; currentLon=null;
-  resetForm(); g('f-data').value=new Date().toISOString().split('T')[0];
+  resetForm(); mostraLavori(false); g('f-data').value=new Date().toISOString().split('T')[0];
   g('form-title').textContent='Nuovo Sopralluogo';
   g('si').textContent='● nuovo'; g('si').className='save-ind';
   impostaCliente(null);
@@ -663,12 +666,17 @@ function apriSopralluogo(id){
   resetForm();
   sv('f-resp',s.resp); sv('f-data',s.data); sv('f-titolo',s.titolo); sv('f-commessa',s.commessa); sv('fc',s.cliente); sv('ft',s.tel);
   sv('fe',s.email); sv('fi',s.indirizzo); sv('fl',s.lavori); sv('fn',s.note);
+  mostraLavori(!!(s.lavori||'').trim());
   impostaCliente(s);
   g('form-title').textContent=s.titolo||s.cliente||'Sopralluogo';
   g('si').textContent='✓ salvato'; g('si').className='save-ind ok';
   renderFoto(); renderNoteVocali();
   aggiornaBottoneAvvia(s.cantiereId); aggiornaBottoneSviluppa(); aggiornaProg(); apriPreventivo(); caricaAppunti(currentId); showView('form');
 }
+
+// Il riquadro Lavorazioni richieste resta solo per le schede vecchie con testo
+function mostraLavori(si){ g('sec-lav').style.display = si ? '' : 'none'; }
+function lavoriVisibili(){ return g('sec-lav').style.display !== 'none'; }
 
 function resetForm(){
   ['f-titolo','f-commessa','fc','ft','fe','fi','fl','fn'].forEach(id=>{const el=g(id);if(el)el.value='';});
@@ -695,7 +703,7 @@ async function salvaOra(){
     // archiviazione, ecc.) non devono andare persi a ogni salvataggio
     const prec=idx>=0?lista[idx]:{};
     const dati={...prec,id:currentId,resp:gv('f-resp'),data:gv('f-data'),titolo:gv('f-titolo'),commessa:gv('f-commessa'),cliente:gv('fc'),tel:gv('ft'),email:gv('fe'),
-      indirizzo:gv('fi'),lavori:gv('fl'),note:gv('fn'),
+      indirizzo:gv('fi'),lavori:lavoriVisibili()?gv('fl'):(prec.lavori||''),note:gv('fn'),
       lat:currentLat,lon:currentLon,
       clienteRubrica:(g('f-cli').value&&g('f-cli').value!==CLI_ALTRO)?g('f-cli').value:'',
       referenteId:(g('f-ref').value&&g('f-ref').value!==REF_NUOVO)?g('f-ref').value:'',
@@ -728,7 +736,7 @@ function aggiornaCantiere(sop){
 }
 
 function aggiornaProg(){
-  [[gv('f-titolo'),'p0'],[gv('fi'),'p1'],[gv('fl'),'p2'],[foto.length?'x':'','p3']].forEach(([v,id])=>{
+  [[gv('f-titolo'),'p0'],[gv('fi'),'p1'],[gv('fc'),'p2'],[foto.length?'x':'','p3']].forEach(([v,id])=>{
     g(id)?.classList.toggle('done',!!v);
   });
 }
@@ -1894,6 +1902,10 @@ const rgbReport = k => COLORI_REPORT[k].match(/\w\w/g).map(h=>parseInt(h,16));
 
 function generaReport(){
   SEZIONI_REPORT.forEach(k=>{ g('rep-'+k).checked = true; });
+  // Spunta Lavorazioni solo nelle schede vecchie che hanno il testo
+  const conLavori = !!gv('fl');
+  g('rep-lavori-lbl').style.display = conLavori ? '' : 'none';
+  g('rep-lavori').checked = conLavori;
   g('report-overlay').classList.add('show');
   aggiornaAnteprima();
   firmaFoto(foto.map(f=>f.url)).then(ok=>{ if(ok) aggiornaAnteprima(); });
@@ -1913,7 +1925,7 @@ function datiReport(){
     sezioni.push({titolo:'Cantiere', righe:[['Indirizzo',gv('fi')||'-'],['Piano',rec.piano],['Superficie',rec.mq?rec.mq+' mq':''],['Accesso',rec.accesso]].filter(r=>r[1])});
     if((rec.ambienti||[]).length) sezioni.push({titolo:'Misure per ambiente', ambienti:rec.ambienti});
   }
-  if(sezioneScelta('lavori')) sezioni.push({titolo:'Lavorazioni richieste', testo:gv('fl')||'-'});
+  if(sezioneScelta('lavori') && gv('fl')) sezioni.push({titolo:'Lavorazioni richieste', testo:gv('fl')||'-'});
   if(sezioneScelta('note')){
     sezioni.push({titolo:'Note aggiuntive', testo:gv('fn')||'-'});
     if(noteVocali.length) sezioni.push({titolo:`Note vocali (${noteVocali.length})`, audio:noteVocali, soloAnteprima:true});
@@ -2346,7 +2358,7 @@ function mostraOnboarding(){
   const div = document.createElement('div');
   div.id = 'ob-banner';
   div.style.cssText = 'position:fixed;bottom:80px;left:12px;right:12px;background:#FFF3ED;border:1.5px solid #D4511E;border-radius:12px;padding:14px;font-size:13px;color:#1A1612;line-height:1.6;font-family:Epilogue,sans-serif;z-index:999;box-shadow:0 4px 20px rgba(212,81,30,0.2)';
-  div.innerHTML = '<strong>📋 Sopralluogo</strong> — Crea una scheda per ogni nuovo lavoro. Inserisci cliente, indirizzo, foto e lavorazioni. Premi "Avvia Cantiere" per iniziare i lavori.<br><br><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:#D4511E"><input type="checkbox" onchange="if(this.checked){document.getElementById(\'ob-banner\').remove();localStorage.setItem(\'ob_sop\',\'1\');if(\''+cpUser.email+'\')localStorage.setItem(\'ob_sop_'+cpUser.email+'\',\'1\');}"> ✓ Ho capito, non mostrare più</label>';
+  div.innerHTML = '<strong>📋 Sopralluogo</strong> — Crea una scheda per ogni nuovo lavoro. Inserisci cliente, indirizzo, foto e note. Premi "Avvia Cantiere" per iniziare i lavori.<br><br><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:#D4511E"><input type="checkbox" onchange="if(this.checked){document.getElementById(\'ob-banner\').remove();localStorage.setItem(\'ob_sop\',\'1\');if(\''+cpUser.email+'\')localStorage.setItem(\'ob_sop_'+cpUser.email+'\',\'1\');}"> ✓ Ho capito, non mostrare più</label>';
   document.body.appendChild(div);
 }
 

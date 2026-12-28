@@ -105,7 +105,10 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
 - Sopralluogo in due fasi sullo STESSO record di `sopralluoghi_v3`:
   - Fase 1, `sopralluogo.html` (sopralluogo rapido): cliente e referente
     scelti dalla rubrica, indirizzo cantiere compilato dalla sede del cliente,
-    lavorazioni richieste, note, foto. Il campo `cliente` resta la stringa
+    note, foto. "Lavorazioni richieste" (campo `lavori`) tolta dalle schede nuove
+    il 28/12/2026 (ripeteva il titolo): il riquadro, la spunta del Report PDF e le
+    sezioni in fase 2 e Archivio compaiono solo se il record ha gia' un testo li'.
+    Il salvataggio non svuota mai `lavori`. Il campo `cliente` resta la stringa
     "CLIENTE - Referente" usata da report, cantiere e archivio.
     Un solo "Report PDF" (dal 21/10/2026) con una spunta per sezione:
     Cliente, Cantiere (indirizzo, piano, mq, accesso, misure per ambiente),

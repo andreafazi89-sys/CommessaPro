@@ -355,7 +355,7 @@ td:first-child{background:#F5F0E8;font-weight:600;color:#6B6258;width:28%}
 <div class="stitle">Cantiere</div>
 <table>${riga('Indirizzo', s.indirizzo)}${riga('Piano', s.piano)}${riga('Superficie', s.mq ? s.mq + ' mq' : '')}${riga('Accesso', s.accesso)}${c.cant ? riga('Stato cantiere', c.cant.stato) + riga('Data inizio', (c.cant.dataInizio||'').split('-').reverse().join('/')) + riga('Data fine', (c.cant.dataFine||'').split('-').reverse().join('/')) : ''}</table>
 ${amb.length ? `<div class="stitle">Misure per ambiente</div><table>${amb.map(a => riga(a.nome||'—', a.mq ? a.mq + ' mq' : '—')).join('')}</table>` : ''}
-<div class="stitle">Lavorazioni richieste</div><div class="btext">${(s.lavori||'—').replace(/</g,'&lt;')}</div>
+${(s.lavori||'').trim() ? `<div class="stitle">Lavorazioni richieste</div><div class="btext">${s.lavori.replace(/</g,'&lt;')}</div>` : ''}
 ${s.note ? `<div class="stitle">Note</div><div class="btext">${s.note.replace(/</g,'&lt;')}</div>` : ''}
 ${vociFile.length ? `<div class="stitle">Note vocali</div><ul>${vociFile.map(f => `<li><a href="${f}">${f}</a></li>`).join('')}</ul>` : ''}
 ${fotoFile.length ? `<div class="stitle">Foto sopralluogo (${fotoFile.length})</div><div class="griglia">${fotoFile.map((f,i) => `<figure><img src="${f}"><figcaption>Foto ${i+1}</figcaption></figure>`).join('')}</div>` : ''}
