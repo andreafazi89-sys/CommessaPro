@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "imapflow": "npm:imapflow@2.15.2",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2"
+  }
+}
