@@ -82,7 +82,7 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     in rosso, oggi in ambra), Note, Fatti nascosti; "+ Nuovo appunto", modifica, fatto,
     elimina (marca `eliminato`) solo con `scrive_appunti()`. Mostra la frase dettata se
     diversa dal testo. Niente copia locale ne' coda offline: senza linea non si salva.
-  - Preventivo Inviato dalla Posta inviata (dal 28/12/2026, PR in prova, NON ancora attivo):
+  - Preventivo Inviato dalla Posta inviata (ATTIVO dal 28/12/2026, DB e Edge Function applicati):
     Edge Function `supabase/functions/lettore-posta-inviata` (`index.ts`, `posta.ts` IMAP con
     imapflow, `logica.ts` pura), `verify_jwt = false`. Alle 14:00 e alle 18:10 ora di Roma
     (scelta di Andrea; pg_cron in UTC parte a entrambe le ore possibili e `lettore_posta_chiama`
