@@ -21,6 +21,31 @@ export function cartellaInviata(cartelle: Cartella[], preferita?: string | null)
   return perNome ? perNome.path : null;
 }
 
+// Cartelle da non leggere mai: bozze (un preventivo non ancora spedito), cestino,
+// spam, posta in uscita. Le altre (Posta inviata, cartelle delle commesse, Posta in arrivo)
+// si leggono tutte, perche' Andrea sposta le mail inviate nella cartella della commessa.
+const USI_ESCLUSI = ['\\Drafts', '\\Trash', '\\Junk'];
+const NOMI_ESCLUSI = ['drafts', 'bozze', 'trash', 'cestino', 'deleted items', 'deleted messages',
+  'elementi eliminati', 'posta eliminata', 'junk', 'spam', 'posta indesiderata', 'junk e-mail',
+  'outbox', 'posta in uscita'];
+
+type CartellaImap = Cartella & { flags?: Set<string> | string[] };
+
+export function cartellaEsclusa(c: CartellaImap): boolean {
+  const flags = c.flags ? [...c.flags] : [];
+  if (flags.some((f) => /^\\noselect$|^\\nonexistent$/i.test(f))) return true;
+  if (c.specialUse && USI_ESCLUSI.includes(c.specialUse)) return true;
+  const nomi = [c.path, c.name || ''].map((x) => x.toLowerCase());
+  return nomi.some((n) => NOMI_ESCLUSI.includes(n) || NOMI_ESCLUSI.some((e) => n.endsWith('.' + e) || n.endsWith('/' + e)));
+}
+
+// Ordine di lettura: prima la Posta inviata (se una mail e' sia li' sia in una cartella
+// commessa conta una volta sola), poi le altre.
+export function cartelleDaLeggere(cartelle: CartellaImap[], inviata: string | null): string[] {
+  const altre = cartelle.filter((c) => !cartellaEsclusa(c) && c.path !== inviata).map((c) => c.path);
+  return inviata ? [inviata, ...altre] : altre;
+}
+
 type Parte = {
   type?: string;
   parameters?: Record<string, string>;

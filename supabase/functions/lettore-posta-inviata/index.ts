@@ -1,6 +1,6 @@
 // Edge Function "lettore-posta-inviata": alle 14:00 e alle 18:10 ora di Roma (job pg_cron, vedi
-// sql/2026-12-28_preventivi_da_mail_ATTIVA.sql) guarda la Posta inviata della casella
-// Aruba di Andrea via IMAP e, per ogni mail con un allegato PREV-P0000-..., chiama
+// sql/2026-12-28_preventivi_da_mail_ATTIVA.sql) guarda la casella Aruba di Andrea via IMAP
+// (Posta inviata e, con TUTTE_LE_CARTELLE, anche le cartelle delle commesse) e, per ogni mail con un allegato PREV-P0000-..., chiama
 // segna_inviato_da_mail() sul database, che decide se segnare Inviato il preventivo.
 // Legge solo intestazioni (mittente, destinatari, oggetto, data) e NOMI degli allegati:
 // i PDF non vengono scaricati. Apre la cartella in sola lettura: non cambia nulla nella casella.
@@ -12,7 +12,11 @@
 // x-lettore-token verificato da lettore_posta_avvio()).
 
 import { createClient } from '@supabase/supabase-js';
-import { leggiInviata } from './posta.ts';
+import { leggiCasella } from './posta.ts';
+
+// true = legge anche le cartelle delle commesse (dove Andrea sposta le mail inviate);
+// false = solo la Posta inviata. La prova (?prova=1) le legge sempre tutte.
+const TUTTE_LE_CARTELLE = true;
 
 // Da quando leggere: dall'ultimo controllo riuscito meno un giorno di margine (le mail gia'
 // lette le riconosce il registro), cosi' un controllo saltato o una settimana di chiusura non
@@ -28,7 +32,7 @@ function daQuando(ultimoOk: string | null): Date {
   return new Date(Math.max(inizio, adesso - GIORNI_MASSIMI * GIORNO));
 }
 
-function impostazioni(dal: Date) {
+function impostazioni(dal: Date, soloInviata: boolean) {
   const utente = Deno.env.get('IMAP_UTENTE');
   const password = Deno.env.get('IMAP_PASSWORD');
   if (!utente || !password) throw new Error('Mancano i segreti IMAP_UTENTE o IMAP_PASSWORD');
@@ -40,6 +44,7 @@ function impostazioni(dal: Date) {
     password,
     cartella: Deno.env.get('IMAP_CARTELLA') || null,
     dal,
+    soloInviata,
   };
 }
 
@@ -57,12 +62,34 @@ Deno.serve(async (req) => {
   if (errAvvio) return risposta(500, { errore: errAvvio.message });
   if (!puoPartire) return risposta(403, { errore: 'Codice non valido o lettura troppo ravvicinata' });
 
+  // Prova in sola lettura: legge la casella e dice cosa troverebbe, senza toccare il database
+  // (niente stati, niente registro, niente esito). ?giorni=N guarda indietro N giorni (max 45).
+  const url = new URL(req.url);
+  if (url.searchParams.get('prova') === '1') {
+    try {
+      const giorni = Math.min(Math.max(Number(url.searchParams.get('giorni')) || 3, 1), GIORNI_MASSIMI);
+      const r = await leggiCasella(impostazioni(new Date(Date.now() - giorni * GIORNO), false));
+      return risposta(200, {
+        prova: true, giorni, ms: r.ms, cartelleTotali: r.cartelleTotali, cartelleLette: r.cartelle,
+        mailEsaminate: r.esaminate, conMail: r.conMail,
+        preventivi: r.preventivi.map((m) => ({
+          data: m.p_data, cartella: m.cartella, oggetto: m.p_oggetto, allegati: m.p_allegati,
+          // solo i domini dei destinatari (per capire se la mail e' interna), non gli indirizzi
+          domini: [...new Set(m.p_destinatari.map((d) => d.split('@')[1] || ''))],
+          dominioMittente: (m.p_mittente || '').split('@')[1] || '',
+        })),
+      });
+    } catch (e) {
+      return risposta(500, { prova: true, errore: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
   try {
     const { data: stato, error: errStato } = await sb.from('lettore_posta').select('ultimo_ok').eq('id', 1).single();
     if (errStato) throw new Error('lettore_posta: ' + errStato.message);
-    const { esaminate, preventivi } = await leggiInviata(impostazioni(daQuando(stato.ultimo_ok)));
+    const { esaminate, preventivi } = await leggiCasella(impostazioni(daQuando(stato.ultimo_ok), !TUTTE_LE_CARTELLE));
     const esiti = [];
-    for (const mail of preventivi) {
+    for (const { cartella: _c, ...mail } of preventivi) {
       const { data, error } = await sb.rpc('segna_inviato_da_mail', mail);
       if (error) throw new Error('segna_inviato_da_mail: ' + error.message);
       esiti.push(data);

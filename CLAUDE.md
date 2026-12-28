@@ -89,6 +89,12 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     controlla l'ora di Roma, `sql/2026-12-28_preventivi_da_mail_ATTIVA.sql`) legge dall'ultimo
     controllo riuscito meno un giorno, in sola lettura, la Posta inviata
     Aruba di Andrea (imaps.aruba.it): solo intestazioni e NOMI degli allegati, mai i PDF.
+    Andrea sposta le mail inviate nelle cartelle delle commesse (sul server, circa 125): con
+    `TUTTE_LE_CARTELLE = true` in `index.ts` (acceso dal 28/12/2026, ok di Andrea) si leggono tutte le cartelle (escluse bozze,
+    cestino, spam, posta in uscita), fuori dalla Posta inviata solo le mail con mittente
+    `IMAP_UTENTE`, ricerca per data di spedizione (SENTSINCE, non cambia spostando la mail),
+    stessa mail in due cartelle contata una volta. `?prova=1&giorni=N` (max 45) legge e
+    risponde senza scrivere nulla sul database.
     Password solo nei segreti delle Edge Function (`IMAP_UTENTE`, `IMAP_PASSWORD`), messa da
     Andrea. Una mail con allegato `PREV-P0000-...` va a `segna_inviato_da_mail()` (solo
     service_role): numero cercato tra i sopralluoghi non eliminati (se doppio si scartano gli
@@ -99,6 +105,12 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     `preventivi_mail` (niente corpo ne' PDF) e stato `lettore_posta` (ultimo ok/errore), in
     lettura solo per `modifica_preventivi()`. Codice tra cron e funzione nel Vault
     (`lettore_posta_token`), al massimo un avvio ogni 4 minuti. SQL `sql/2026-12-28_preventivi_da_mail*.sql`.
+    In `sopralluogo.html` (solo con `modifica_preventivi()`): riga con l'esito dell'ultimo
+    controllo e avviso ambra "N mail di preventivo da abbinare" che apre il riquadro (data,
+    destinatari, oggetto, PDF, motivo, commessa da scegliere con prima quelle dello stesso
+    numero). "Abbina e segna Inviato" chiama `abbina_mail_preventivo()` (stesse regole del
+    lettore, Accettato/Rifiutato/Non serve rifiutati con messaggio), "Non e' un preventivo"
+    `scarta_mail_preventivo()`; esiti ABBINATA, SCARTATA. SQL `sql/2026-12-28_preventivi_mail_abbina*.sql`.
   - Connettore MCP per Claude (dal 28/12/2026, PR in prova, NON ancora attivo):
     Edge Function `supabase/functions/commessapro-mcp` (`index.ts` ingresso, `strumenti.ts`,
     `logica.ts` pura), `verify_jwt = false` in `supabase/config.toml`. Accesso con il server
