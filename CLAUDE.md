@@ -116,11 +116,15 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
 - Sopralluogo in due fasi sullo STESSO record di `sopralluoghi_v3`:
   - Fase 1, `sopralluogo.html` (sopralluogo rapido): cliente e referente
     scelti dalla rubrica, indirizzo cantiere compilato dalla sede del cliente,
-    lavorazioni richieste, note, foto. Il campo `cliente` resta la stringa
+    note, foto. "Lavorazioni richieste" (campo `lavori`) tolta il 28/12/2026
+    (ripeteva il titolo, scelta di Andrea): i testi gia' scritti sono stati copiati
+    in fondo alle Note ("Lavorazioni richieste: ...", backup
+    `backup_dati_20261228_lavori_note`). `lavori` resta nel record ma nessuna pagina
+    lo mostra o lo cambia. La fase 2 mostra le Note del sopralluogo. Il campo `cliente` resta la stringa
     "CLIENTE - Referente" usata da report, cantiere e archivio.
     Un solo "Report PDF" (dal 21/10/2026) con una spunta per sezione:
     Cliente, Cantiere (indirizzo, piano, mq, accesso, misure per ambiente),
-    Lavorazioni richieste, Note aggiuntive, Foto. Senza Cliente spariscono
+    Note aggiuntive, Foto. Senza Cliente spariscono
     anche le firme e la commessa dal nome del file. Creato con jsPDF (CDN,
     caricato al clic), non con la stampa del browser: nel PDF non compare
     l'URL della pagina.

@@ -516,7 +516,7 @@ function renderDatiBase(){
   const r = rec;
   const righe = [['Commessa', r.commessa], ['Titolo', r.titolo], ['Cliente', r.cliente], ['Indirizzo', r.indirizzo], ['Data sopralluogo', dataIt(r.data)], ['Responsabile', r.resp], ['Foto', (r.foto||[]).length + ' foto']];
   return `<div class="section"><div class="sec-title">Dalla fase 1</div><dl class="riepilogo">${righe.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v || '-')}</dd>`).join('')}</dl></div>
-    <div class="section"><div class="sec-title">Lavorazioni richieste</div><div class="riepilogo" style="white-space:pre-wrap">${esc(r.lavori || '-')}</div></div>
+    ${(r.note || '').trim() ? `<div class="section"><div class="sec-title">Note del sopralluogo</div><div class="riepilogo" style="white-space:pre-wrap">${esc(r.note)}</div></div>` : ''}
     ${st.lav.length ? `<div class="hint">Scheda già iniziata: ${st.lav.length} ${st.lav.length === 1 ? 'lavorazione' : 'lavorazioni'}, ${st.forn.length} forniture.</div>` : ''}`;
 }
 function renderFotoScelta(){
