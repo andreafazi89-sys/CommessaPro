@@ -131,6 +131,21 @@ input[type="file"]{display:none;}
 .prev-stati button{min-height:44px;border-radius:var(--r-sm);border:1.5px solid var(--border);background:var(--surface2);color:var(--white);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;}
 .prev-stati button.on{border-color:var(--brick);background:var(--brick-dim);color:var(--brick);}
 .prev-agg{font-size:12px;color:var(--muted);margin-top:8px;}
+.posta-stato{font-size:12px;color:var(--muted);margin-bottom:10px;}
+.posta-stato.err{color:var(--red);font-weight:600;}
+.mail-pan{border:1px solid var(--border);border-radius:var(--r);padding:12px;background:var(--surface);margin-bottom:12px;}
+.mail-pan h3{margin:0 0 4px;font-size:15px;color:var(--white);}
+.mail-pan .nota{font-size:12px;color:var(--muted);}
+.mail-voce{background:var(--bg);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px;margin-top:10px;}
+.mail-voce .data{font-size:12px;color:var(--muted);}
+.mail-voce .ogg{font-weight:700;margin:2px 0;color:var(--white);word-break:break-word;}
+.mail-voce .pdf{font-size:12px;font-family:monospace;background:var(--surface2);padding:3px 6px;border-radius:6px;display:inline-block;margin:4px 4px 0 0;word-break:break-all;}
+.mail-voce .motivo{font-size:12px;color:var(--amber);font-weight:700;margin:6px 0 8px;}
+.mail-voce select{width:100%;min-height:44px;padding:10px 12px;font-size:15px;}
+.mail-btns{display:flex;gap:8px;margin-top:8px;}
+.mail-btns button{flex:1;min-height:44px;border-radius:9px;font-family:inherit;font-weight:700;font-size:13px;border:1.5px solid var(--border);background:var(--surface2);color:var(--white);cursor:pointer;}
+.mail-btns button.ok{background:var(--brick);color:#fff;border-color:var(--brick);}
+.mail-btns button:disabled{opacity:.5;}
 /* Appunti di commessa (solo chi ha vede_appunti(), oggi l'admin) */
 .app-nuovo{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;margin-bottom:6px;}
 .app-nuovo.chiuso{background:none;border:none;padding:0;}
@@ -537,6 +552,7 @@ async function forcSync(){
     renderLista();
   }
   await caricaStatiPrev().catch(()=>{});
+  await caricaMailPrev().catch(()=>{});
   toast('✓ Sincronizzato','ok');
 }
 
@@ -605,7 +621,7 @@ function renderLista(){
   const nArch=tutti.filter(s=>s.archiviato).length;
   const el=g('lista-container');
   const barraArch = nArch ? `<div style="margin-bottom:10px"><button onclick="toggleArchiviati()" style="width:100%;padding:9px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:${mostraArchiviati?'var(--brick)':'var(--muted)'};font-size:12px;font-weight:600;font-family:inherit;cursor:pointer">${mostraArchiviati?'← Torna ai sopralluoghi attivi':'🗄 Mostra archiviati ('+nArch+')'}</button></div>` : '';
-  const barra = barraArch + barraPrev(vista);
+  const barra = barraArch + barraMail() + barraPrev(vista);
   if(!lista.length){
     el.innerHTML=barra+`<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-txt">${filtroPrev?'Nessun sopralluogo con questo filtro':(mostraArchiviati?'Nessun sopralluogo archiviato':'Nessun sopralluogo')}</div><div class="empty-sub">${mostraArchiviati?'':'Premi "+ Nuovo" per iniziare'}</div></div>`;
     return;
@@ -1517,6 +1533,85 @@ async function caricaPermessoPrev(){
   const {data, error} = await db.rpc('modifica_preventivi');
   puoModPrev = !error && data === true;
   if(g('view-form').classList.contains('active')) renderPreventivo();
+  if(puoModPrev) caricaMailPrev().catch(()=>{});
+}
+// ── MAIL DI PREVENTIVO DA ABBINARE ──
+// Il lettore della Posta inviata (Edge Function lettore-posta-inviata, 14:00 e 18:10) mette
+// nel registro preventivi_mail le mail con un PDF PREV che non sa a quale commessa abbinare.
+// Le vede e le sistema solo chi ha modifica_preventivi() (oggi l'admin): "Abbina e segna
+// Inviato" (abbina_mail_preventivo, stesse regole del lettore) oppure "Non e' un preventivo"
+// (scarta_mail_preventivo). Sopra c'e' l'esito dell'ultimo controllo (tabella lettore_posta).
+let mailAbbinare = [], statoPosta = null, mailAperte = false;
+async function caricaMailPrev(){
+  if(!db || !puoModPrev){ mailAbbinare = []; statoPosta = null; return; }
+  const [m, l] = await Promise.all([
+    db.from('preventivi_mail').select('id,data_mail,destinatari,oggetto,allegati,codice,dettaglio')
+      .eq('esito','DA_ABBINARE').order('data_mail'),
+    db.from('lettore_posta').select('*').eq('id',1).maybeSingle()
+  ]);
+  if(m.error){ console.warn('preventivi_mail:', m.error.message); return; }
+  mailAbbinare = m.data || [];
+  statoPosta = l.error ? null : l.data;
+  renderLista();
+}
+function dataOraIt(ts){
+  if(!ts) return '';
+  const d=new Date(ts);
+  return dataIt(isoData(d))+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+function rigaStatoPosta(){
+  const p=statoPosta; if(!p || (!p.ultimo_ok && !p.ultimo_errore_il)) return '';
+  if(p.ultimo_errore_il && (!p.ultimo_ok || p.ultimo_errore_il > p.ultimo_ok))
+    return `<div class="posta-stato err">Ultimo controllo della Posta inviata non riuscito (${dataOraIt(p.ultimo_errore_il)}): ${esc(p.ultimo_errore||'')}</div>`;
+  return `<div class="posta-stato">Ultimo controllo della Posta inviata: ${dataOraIt(p.ultimo_ok)}, ok${p.mail_esaminate!=null?` (${p.mail_esaminate} mail guardate)`:''}</div>`;
+}
+function numeroCommessa(s){ const m=/P\s*(\d{4})/i.exec(s.commessa||''); return m?m[1]:null; }
+function opzioniCommessa(codice){
+  const tutti=getLista().slice().sort(ordinaPerCommessa);
+  const primi=codice ? tutti.filter(s => numeroCommessa(s)===codice) : [];
+  const altri=tutti.filter(s => !primi.includes(s));
+  const opz=s => `<option value="${esc(s.id)}">${esc([s.commessa||'Senza codice', s.titolo||s.cliente||'Senza titolo'].join(' · '))}${s.archiviato?' (archiviato)':''}</option>`;
+  return '<option value="">Scegli la commessa...</option>'
+    + (primi.length ? `<optgroup label="Con P${esc(codice)}">${primi.map(opz).join('')}</optgroup><optgroup label="Tutte">` : '')
+    + altri.map(opz).join('') + (primi.length ? '</optgroup>' : '');
+}
+function barraMail(){
+  if(!puoModPrev || mostraArchiviati) return '';
+  const n=mailAbbinare.length;
+  let h=rigaStatoPosta();
+  if(!n) return h;
+  h = `<button class="prev-avviso" onclick="mailAperte=!mailAperte;renderLista()">📧 ${n} mail di preventivo da abbinare: ${mailAperte?'chiudi':'mostra'}</button>` + h;
+  if(!mailAperte) return h;
+  return h + `<div class="mail-pan"><h3>Mail di preventivo da abbinare</h3>
+    <div class="nota">Scegli la commessa: il preventivo diventa Inviato con la data della mail.</div>
+    ${mailAbbinare.map(m => `<div class="mail-voce">
+      <div class="data">${dataOraIt(m.data_mail)}${(m.destinatari||[]).length?' · a '+esc(m.destinatari.join(', ')):''}</div>
+      <div class="ogg">${esc(m.oggetto||'(senza oggetto)')}</div>
+      <div>${(m.allegati||[]).map(a => `<span class="pdf">${esc(a)}</span>`).join('')}</div>
+      <div class="motivo">${esc(m.dettaglio||'Commessa non riconosciuta')}</div>
+      <select id="mail-sop-${m.id}" aria-label="Commessa della mail">${opzioniCommessa(m.codice)}</select>
+      <div class="mail-btns"><button type="button" class="ok" onclick="abbinaMail(${m.id}, this)">Abbina e segna Inviato</button><button type="button" onclick="scartaMail(${m.id}, this)">Non è un preventivo</button></div>
+    </div>`).join('')}</div>`;
+}
+async function abbinaMail(id, btn){
+  const sop=(g('mail-sop-'+id)||{}).value;
+  if(!sop){ toast('Scegli prima la commessa','err'); return; }
+  if(!db){ toast('Nessuna connessione: mail non abbinata','err'); return; }
+  btn.disabled=true;
+  const {data, error} = await db.rpc('abbina_mail_preventivo', {p_id:id, p_sopralluogo_id:sop});
+  if(error){ btn.disabled=false; toast(error.code==='23503' ? 'Il sopralluogo non risulta ancora sul server: sincronizza e riprova' : 'Non abbinata: '+error.message, 'err'); return; }
+  toast(data==='GIA_INVIATO' ? '✓ Abbinata: il preventivo era gia\' Inviato' : '✓ Abbinata: preventivo Inviato', 'ok');
+  await caricaStatiPrev().catch(()=>{});
+  await caricaMailPrev().catch(()=>{});
+}
+async function scartaMail(id, btn){
+  if(!confirm('Non è un preventivo? La mail non comparirà più qui.')) return;
+  if(!db){ toast('Nessuna connessione','err'); return; }
+  btn.disabled=true;
+  const {error} = await db.rpc('scarta_mail_preventivo', {p_id:id});
+  if(error){ btn.disabled=false; toast('Non riuscito: '+error.message,'err'); return; }
+  toast('✓ Mail tolta dalle da abbinare','ok');
+  await caricaMailPrev().catch(()=>{});
 }
 // Giorni interi da una data aaaa-mm-gg a oggi
 function giorniDa(d){

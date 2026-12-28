@@ -99,6 +99,12 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     `preventivi_mail` (niente corpo ne' PDF) e stato `lettore_posta` (ultimo ok/errore), in
     lettura solo per `modifica_preventivi()`. Codice tra cron e funzione nel Vault
     (`lettore_posta_token`), al massimo un avvio ogni 4 minuti. SQL `sql/2026-12-28_preventivi_da_mail*.sql`.
+    In `sopralluogo.html` (solo con `modifica_preventivi()`): riga con l'esito dell'ultimo
+    controllo e avviso ambra "N mail di preventivo da abbinare" che apre il riquadro (data,
+    destinatari, oggetto, PDF, motivo, commessa da scegliere con prima quelle dello stesso
+    numero). "Abbina e segna Inviato" chiama `abbina_mail_preventivo()` (stesse regole del
+    lettore, Accettato/Rifiutato/Non serve rifiutati con messaggio), "Non e' un preventivo"
+    `scarta_mail_preventivo()`; esiti ABBINATA, SCARTATA. SQL `sql/2026-12-28_preventivi_mail_abbina*.sql`.
   - Connettore MCP per Claude (dal 28/12/2026, PR in prova, NON ancora attivo):
     Edge Function `supabase/functions/commessapro-mcp` (`index.ts` ingresso, `strumenti.ts`,
     `logica.ts` pura), `verify_jwt = false` in `supabase/config.toml`. Accesso con il server
