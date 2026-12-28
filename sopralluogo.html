@@ -243,13 +243,9 @@ input[type="file"]{display:none;}
       </div>
     </div>
 
-    <!-- Lavorazioni richieste: tolta dalle schede nuove (28/12/2026, ripeteva il
-         titolo). Compare solo nelle schede vecchie che hanno gia' un testo qui. -->
-    <div class="section" id="sec-lav" style="display:none">
-      <div class="sec-title"><div class="sec-icon">🔨</div>Lavorazioni richieste</div>
-      <div style="font-size:12px;color:var(--muted);margin:-4px 0 8px">Campo delle schede vecchie: nelle nuove non c'è più, usa Titolo e Note.</div>
-      <div class="fg"><textarea id="fl" placeholder="Descrivi le lavorazioni richieste dal cliente..." oninput="salva()"></textarea></div>
-    </div>
+    <!-- Lavorazioni richieste tolta il 28/12/2026: ripeteva il titolo. I testi
+         gia' scritti sono stati copiati in fondo alle Note; il campo lavori resta
+         nel record ma la pagina non lo mostra e non lo cambia piu'. -->
 
     <div class="section" id="sec-prev">
       <div class="sec-title"><div class="sec-icon">📑</div>Preventivo</div>
@@ -323,7 +319,6 @@ input[type="file"]{display:none;}
   <div class="rep-opzioni" id="rep-opzioni">
     <label><input type="checkbox" id="rep-cliente" checked onchange="aggiornaAnteprima()"> Cliente</label>
     <label><input type="checkbox" id="rep-cantiere" checked onchange="aggiornaAnteprima()"> Cantiere</label>
-    <label id="rep-lavori-lbl"><input type="checkbox" id="rep-lavori" checked onchange="aggiornaAnteprima()"> Lavorazioni richieste</label>
     <label><input type="checkbox" id="rep-note" checked onchange="aggiornaAnteprima()"> Note aggiuntive</label>
     <label><input type="checkbox" id="rep-foto" checked onchange="aggiornaAnteprima()"> Foto</label>
   </div>
@@ -650,7 +645,7 @@ function eliminaDaScheda(){
 function nuovoSopralluogo(){
   currentId='sop_'+Date.now(); foto=[]; noteVocali=[];
   currentLat=null; currentLon=null;
-  resetForm(); mostraLavori(false); g('f-data').value=new Date().toISOString().split('T')[0];
+  resetForm(); g('f-data').value=new Date().toISOString().split('T')[0];
   g('form-title').textContent='Nuovo Sopralluogo';
   g('si').textContent='● nuovo'; g('si').className='save-ind';
   impostaCliente(null);
@@ -665,8 +660,7 @@ function apriSopralluogo(id){
   noteVocali=(s.noteVocali||[]).map(n=>({dur:n.dur,b64:n.b64,type:n.type||'audio/webm',url:null}));
   resetForm();
   sv('f-resp',s.resp); sv('f-data',s.data); sv('f-titolo',s.titolo); sv('f-commessa',s.commessa); sv('fc',s.cliente); sv('ft',s.tel);
-  sv('fe',s.email); sv('fi',s.indirizzo); sv('fl',s.lavori); sv('fn',s.note);
-  mostraLavori(!!(s.lavori||'').trim());
+  sv('fe',s.email); sv('fi',s.indirizzo); sv('fn',s.note);
   impostaCliente(s);
   g('form-title').textContent=s.titolo||s.cliente||'Sopralluogo';
   g('si').textContent='✓ salvato'; g('si').className='save-ind ok';
@@ -674,12 +668,8 @@ function apriSopralluogo(id){
   aggiornaBottoneAvvia(s.cantiereId); aggiornaBottoneSviluppa(); aggiornaProg(); apriPreventivo(); caricaAppunti(currentId); showView('form');
 }
 
-// Il riquadro Lavorazioni richieste resta solo per le schede vecchie con testo
-function mostraLavori(si){ g('sec-lav').style.display = si ? '' : 'none'; }
-function lavoriVisibili(){ return g('sec-lav').style.display !== 'none'; }
-
 function resetForm(){
-  ['f-titolo','f-commessa','fc','ft','fe','fi','fl','fn'].forEach(id=>{const el=g(id);if(el)el.value='';});
+  ['f-titolo','f-commessa','fc','ft','fe','fi','fn'].forEach(id=>{const el=g(id);if(el)el.value='';});
   sv('f-resp','Andrea Fazi');
 }
 
@@ -703,7 +693,7 @@ async function salvaOra(){
     // archiviazione, ecc.) non devono andare persi a ogni salvataggio
     const prec=idx>=0?lista[idx]:{};
     const dati={...prec,id:currentId,resp:gv('f-resp'),data:gv('f-data'),titolo:gv('f-titolo'),commessa:gv('f-commessa'),cliente:gv('fc'),tel:gv('ft'),email:gv('fe'),
-      indirizzo:gv('fi'),lavori:lavoriVisibili()?gv('fl'):(prec.lavori||''),note:gv('fn'),
+      indirizzo:gv('fi'),note:gv('fn'),
       lat:currentLat,lon:currentLon,
       clienteRubrica:(g('f-cli').value&&g('f-cli').value!==CLI_ALTRO)?g('f-cli').value:'',
       referenteId:(g('f-ref').value&&g('f-ref').value!==REF_NUOVO)?g('f-ref').value:'',
@@ -1878,7 +1868,7 @@ function avvisaSegretariaSopralluogo(){
 function copiaTesto(){
   const ambienti=recordCorrente().ambienti||[];
   const ambTxt=ambienti.length?'\n\nAMBIENTI\n'+ambienti.map(a=>`${a.nome||'—'}: ${a.mq||'—'} mq`).join('\n'):'';
-  let txt=`SOPRALLUOGO — ${gv('f-titolo')||gv('fc')||'—'} · ${gv('f-data')||new Date().toLocaleDateString('it-IT')}\n${'═'.repeat(36)}\nResponsabile: ${gv('f-resp')||'—'}\n\nCLIENTE\n${gv('fc')||'—'} · ${gv('ft')||'—'}\n\nCANTIERE\n${gv('fi')||'—'}${ambTxt}\n\nLAVORAZIONI\n${gv('fl')||'—'}`;
+  let txt=`SOPRALLUOGO — ${gv('f-titolo')||gv('fc')||'—'} · ${gv('f-data')||new Date().toLocaleDateString('it-IT')}\n${'═'.repeat(36)}\nResponsabile: ${gv('f-resp')||'—'}\n\nCLIENTE\n${gv('fc')||'—'} · ${gv('ft')||'—'}\n\nCANTIERE\n${gv('fi')||'—'}${ambTxt}`;
   if(gv('fn')) txt+=`\n\nNOTE\n${gv('fn')}`;
   navigator.clipboard.writeText(txt).then(()=>toast('✓ Copiato!','ok')).catch(()=>{
     const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);toast('✓ Copiato!','ok');
@@ -1887,11 +1877,11 @@ function copiaTesto(){
 
 // ── GENERA REPORT ──
 // Un solo report: nell'anteprima una spunta per sezione (cliente, cantiere,
-// lavorazioni, note, foto). Senza "Cliente" spariscono anche le firme e la
+// note, foto). Senza "Cliente" spariscono anche le firme e la
 // commessa dal nome del file: il PDF si puo' girare a fornitori e subappaltatori.
 // Il PDF si crea nel browser con jsPDF, non con la stampa: cosi' non compaiono
 // l'indirizzo della pagina e la data del browser.
-const SEZIONI_REPORT = ['cliente','cantiere','lavori','note','foto'];
+const SEZIONI_REPORT = ['cliente','cantiere','note','foto'];
 // Logo dell'azienda in alto a destra nel report. E' un file a parte nella root:
 // per un'altra azienda basta sostituirlo. Se manca, il report esce senza logo.
 const LOGO_REPORT = 'logo-report.png';
@@ -1902,10 +1892,6 @@ const rgbReport = k => COLORI_REPORT[k].match(/\w\w/g).map(h=>parseInt(h,16));
 
 function generaReport(){
   SEZIONI_REPORT.forEach(k=>{ g('rep-'+k).checked = true; });
-  // Spunta Lavorazioni solo nelle schede vecchie che hanno il testo
-  const conLavori = !!gv('fl');
-  g('rep-lavori-lbl').style.display = conLavori ? '' : 'none';
-  g('rep-lavori').checked = conLavori;
   g('report-overlay').classList.add('show');
   aggiornaAnteprima();
   firmaFoto(foto.map(f=>f.url)).then(ok=>{ if(ok) aggiornaAnteprima(); });
@@ -1925,7 +1911,6 @@ function datiReport(){
     sezioni.push({titolo:'Cantiere', righe:[['Indirizzo',gv('fi')||'-'],['Piano',rec.piano],['Superficie',rec.mq?rec.mq+' mq':''],['Accesso',rec.accesso]].filter(r=>r[1])});
     if((rec.ambienti||[]).length) sezioni.push({titolo:'Misure per ambiente', ambienti:rec.ambienti});
   }
-  if(sezioneScelta('lavori') && gv('fl')) sezioni.push({titolo:'Lavorazioni richieste', testo:gv('fl')||'-'});
   if(sezioneScelta('note')){
     sezioni.push({titolo:'Note aggiuntive', testo:gv('fn')||'-'});
     if(noteVocali.length) sezioni.push({titolo:`Note vocali (${noteVocali.length})`, audio:noteVocali, soloAnteprima:true});
