@@ -16,7 +16,7 @@ import { leggiCasella } from './posta.ts';
 
 // true = legge anche le cartelle delle commesse (dove Andrea sposta le mail inviate);
 // false = solo la Posta inviata. La prova (?prova=1) le legge sempre tutte.
-const TUTTE_LE_CARTELLE = false;
+const TUTTE_LE_CARTELLE = true;
 
 // Da quando leggere: dall'ultimo controllo riuscito meno un giorno di margine (le mail gia'
 // lette le riconosce il registro), cosi' un controllo saltato o una settimana di chiusura non

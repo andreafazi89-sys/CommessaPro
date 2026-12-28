@@ -90,7 +90,7 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     controllo riuscito meno un giorno, in sola lettura, la Posta inviata
     Aruba di Andrea (imaps.aruba.it): solo intestazioni e NOMI degli allegati, mai i PDF.
     Andrea sposta le mail inviate nelle cartelle delle commesse (sul server, circa 125): con
-    `TUTTE_LE_CARTELLE = true` in `index.ts` si leggono tutte le cartelle (escluse bozze,
+    `TUTTE_LE_CARTELLE = true` in `index.ts` (acceso dal 28/12/2026, ok di Andrea) si leggono tutte le cartelle (escluse bozze,
     cestino, spam, posta in uscita), fuori dalla Posta inviata solo le mail con mittente
     `IMAP_UTENTE`, ricerca per data di spedizione (SENTSINCE, non cambia spostando la mail),
     stessa mail in due cartelle contata una volta. `?prova=1&giorni=N` (max 45) legge e
