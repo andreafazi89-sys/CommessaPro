@@ -5,12 +5,14 @@
 //   lettura, testo scaricato con BODY.PEEK); gli allegati non si aprono mai;
 // - salvare una bozza nella cartella Bozze (Andrea la ritrova in Outlook e la manda lui);
 // - spostare mail dalla Posta in arrivo a "Da controllare" (pubblicita' e spam: le svuota Andrea).
+// - raccogliere i contatti (solo intestazioni) per costruire l'elenco fornitori.
 // Non esiste nessuna funzione per inviare, eliminare, segnare come lette o toccare altre cartelle.
 
 import { ImapFlow } from 'imapflow';
 import {
   cartellaBozze, cartellaDaControllare, componiBozza, idMail, leggiId, MAX_ANTEPRIMA, MAX_MAIL_ELENCO,
   MAX_TESTO, mostraIndirizzi, nomiAllegati, oggettoRisposta, parteTesto, pulisciTesto, htmlInTesto,
+  cartellaEsclusa, Raccolta,
 } from './posta-logica.ts';
 
 export type Accesso = { host: string; porta: number; sicuro: boolean; utente: string; password: string };
@@ -192,5 +194,44 @@ export async function spostaDaControllare(a: Accesso, ids: string[]) {
     } finally {
       lock.release();
     }
+  });
+}
+
+// Contatti delle ultime settimane da tutte le cartelle (solo intestazioni: mittente,
+// destinatari, oggetto, data). Ricevute: chi ha scritto; inviate (mittente = casella): a chi.
+// Si ferma prima del limite di tempo della funzione e dice quante cartelle ha letto.
+export async function raccogliContatti(a: Accesso, giorni: number, clienti: Set<string>, limiteMs = 100000) {
+  const inizio = Date.now();
+  return await conCasella(a, async (c) => {
+    const elenco = await c.list();
+    const inviata = elenco.find((x) => x.specialUse === '\\Sent')?.path;
+    const daLeggere = elenco.filter((x) => !cartellaEsclusa(x)).map((x) => x.path)
+      .sort((x, y) => (x === 'INBOX' ? -1 : y === 'INBOX' ? 1 : x === inviata ? -1 : y === inviata ? 1 : 0));
+    const r = new Raccolta(a.utente, clienti);
+    const dal = new Date(Date.now() - giorni * 86400000);
+    const mio = a.utente.toLowerCase();
+    let lette = 0;
+    let mail = 0;
+    for (const cartella of daLeggere) {
+      if (Date.now() - inizio > limiteMs) break;
+      const lock = await c.getMailboxLock(cartella, { readOnly: true });
+      try {
+        lette++;
+        const uids = (await c.search({ sentSince: dal }, { uid: true })) || [];
+        if (!uids.length) continue;
+        for await (const m of c.fetch(uids, { envelope: true }, { uid: true })) {
+          mail++;
+          const env = m.envelope || {};
+          const data = new Date((env.date || 0) as Date);
+          const oggetto = env.subject || '';
+          const daMe = (env.from || []).some((x) => String(x.address || '').toLowerCase() === mio);
+          if (daMe) for (const x of [...(env.to || []), ...(env.cc || [])]) r.aggiungi(x, 'inviata', data, oggetto, cartella);
+          else for (const x of env.from || []) r.aggiungi(x, 'ricevuta', data, oggetto, cartella);
+        }
+      } finally {
+        lock.release();
+      }
+    }
+    return { cartelle_lette: lette, cartelle_totali: daLeggere.length, mail_esaminate: mail, contatti_trovati: r.totale, contatti: r.elenco() };
   });
 }

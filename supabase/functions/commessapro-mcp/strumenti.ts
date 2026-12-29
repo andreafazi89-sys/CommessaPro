@@ -4,11 +4,16 @@
 // cantieri_v1, sopralluoghi_v3 o rubrica. Il client Supabase arriva gia' con il login
 // dell'utente: valgono le policy RLS, e in piu' qui si accetta solo l'admin.
 // Posta: quattro strumenti sulla casella Aruba (vedi posta.ts), mai invio ne' eliminazione.
+// Fornitori (dal 29/12/2026): posta_contatti (solo intestazioni), fornitori_elenco e
+// fornitori_salva sulla chiave dati.fornitori_v1 (la leggono admin, direzione, ufficio; operai no).
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod/v4';
-import { accesso, elencoRicevute, leggiMail, salvaBozza, spostaDaControllare } from './posta.ts';
-import { controllaIndirizzi, MAX_DESTINATARI, MAX_GIORNI, MAX_MAIL_ELENCO } from './posta-logica.ts';
+import { accesso, elencoRicevute, leggiMail, raccogliContatti, salvaBozza, spostaDaControllare } from './posta.ts';
+import {
+  clientiDaRubrica, controllaIndirizzi, MAX_DESTINATARI, MAX_GIORNI, MAX_GIORNI_CONTATTI, MAX_MAIL_ELENCO,
+  preparaFornitore, type Fornitore,
+} from './posta-logica.ts';
 import { cercaCommesse, dataIt, nomeCommessa, preparaAppunto, type Cantiere, type Sopralluogo } from './logica.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -290,6 +295,110 @@ export function creaServer(db: Db): McpServer {
         if (r.errore) return errore(r.errore);
         return testo(`Spostate ${r.spostate} mail su ${r.richieste} in "${r.cartella}"` + (r.spostate! < r.richieste! ? ' (le altre non erano piu\' nella Posta in arrivo).' : '.'));
       } catch (e) { return guasto(e); }
+    },
+  );
+
+  // ── FORNITORI (elenco in dati.fornitori_v1, costruito con Andrea dalle mail) ──
+  async function leggiFornitori(): Promise<{ lista: Fornitore[]; errore?: string }> {
+    const { data, error } = await db.from('dati').select('valore').eq('chiave', 'fornitori_v1').maybeSingle();
+    if (error) return { lista: [], errore: 'Lettura fornitori non riuscita: ' + error.message };
+    return { lista: Array.isArray(data?.valore) ? data.valore : [] };
+  }
+
+  server.registerTool(
+    'posta_contatti',
+    {
+      title: 'Contatti dalle mail',
+      description:
+        'Raccoglie chi ha scritto ad Andrea e a chi ha scritto lui, da tutte le cartelle della casella ' +
+        '(anche quelle delle commesse), leggendo solo intestazioni: indirizzo, nome, quante mail ricevute ' +
+        'e inviate, ultima data, alcuni oggetti, cartelle commessa. Esclude la casella aziendale, gli ' +
+        'indirizzi automatici e segnala chi e\' un cliente in Rubrica. Serve a proporre ad Andrea i ' +
+        'fornitori da mettere in elenco (poi fornitori_salva, dopo il suo ok). Sola lettura, puo\' ' +
+        'richiedere fino a due minuti.',
+      inputSchema: z.object({
+        giorni: z.number().int().min(7).max(MAX_GIORNI_CONTATTI).default(90).describe('Quanti giorni indietro.'),
+      }),
+      annotations: { title: 'Contatti dalle mail', readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ giorni }) => {
+      const { a, no } = await casella();
+      if (!a) return errore(no!);
+      const { data } = await db.from('dati').select('valore').eq('chiave', 'rubrica_v1').maybeSingle();
+      const clienti = clientiDaRubrica(Array.isArray(data?.valore) ? data.valore : []);
+      try {
+        const r = await raccogliContatti(a, giorni, clienti);
+        const nota = r.cartelle_lette < r.cartelle_totali
+          ? `Tempo finito: lette ${r.cartelle_lette} cartelle su ${r.cartelle_totali} (prima Posta in arrivo e inviata). Riprova con meno giorni per leggerle tutte.`
+          : `Lette tutte le ${r.cartelle_totali} cartelle.`;
+        return testo(JSON.stringify({ avviso: AVVISO_MAIL, nota, ...r }, null, 1));
+      } catch (e) { return guasto(e); }
+    },
+  );
+
+  server.registerTool(
+    'fornitori_elenco',
+    {
+      title: 'Elenco fornitori',
+      description:
+        'Legge l\'elenco fornitori di CommessaPro: id, nome ditta, categoria (es. cartongesso, ' +
+        'elettrico, noleggio), indirizzi mail, telefono, referente, note. Con cerca filtra per nome, ' +
+        'categoria, mail o note. Usalo prima di una richiesta a un fornitore. Sola lettura.',
+      inputSchema: z.object({ cerca: z.string().max(100).optional() }),
+      annotations: { title: 'Elenco fornitori', readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ cerca }) => {
+      const no = await soloAdmin(db);
+      if (no) return errore(no);
+      const { lista, errore: e } = await leggiFornitori();
+      if (e) return errore(e);
+      const q = String(cerca || '').toLowerCase().trim();
+      const vivi = lista.filter((f) => f && !f.eliminato)
+        .filter((f) => !q || [f.nome, f.categoria, f.note, f.referente, ...(f.email || [])].join(' ').toLowerCase().includes(q))
+        .sort((x, y) => String(x.nome).localeCompare(String(y.nome)));
+      if (!vivi.length) return testo(q ? `Nessun fornitore per "${cerca}".` : 'Elenco fornitori ancora vuoto: si costruisce con posta_contatti.');
+      return testo(JSON.stringify({ fornitori: vivi.map(({ timestamp: _t, eliminato: _e, ...f }) => f) }, null, 1));
+    },
+  );
+
+  server.registerTool(
+    'fornitori_salva',
+    {
+      title: 'Salva fornitori',
+      description:
+        'Aggiunge o corregge fornitori nell\'elenco di CommessaPro (fino a 30 alla volta). Nuovo: ometti ' +
+        'id. Correzione: passa id e solo i campi da cambiare (email sostituisce tutta la lista). ' +
+        'elimina: true lo toglie dall\'elenco (resta nello storico). Prima di salvare mostra ad Andrea ' +
+        'cosa salvi e aspetta il suo ok; non inventare categorie o telefoni che non risultano.',
+      inputSchema: z.object({
+        fornitori: z.array(z.object({
+          id: z.string().max(60).optional(),
+          nome: z.string().max(200).optional().describe('Nome della ditta.'),
+          categoria: z.string().max(200).optional().describe('Cosa fornisce, poche parole.'),
+          email: z.array(z.string().max(200)).max(10).optional(),
+          tel: z.string().max(100).optional(),
+          referente: z.string().max(200).optional(),
+          note: z.string().max(500).optional(),
+          elimina: z.boolean().optional(),
+        })).min(1).max(30),
+        fonte: z.enum(['MAIL', 'ANDREA']).default('MAIL').describe('MAIL se ricavati dalle mail, ANDREA se li ha detti lui.'),
+      }),
+      annotations: { title: 'Salva fornitori', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ fornitori, fonte }) => {
+      const no = await soloAdmin(db);
+      if (no) return errore(no);
+      const { lista, errore: e } = await leggiFornitori();
+      if (e) return errore(e);
+      const recs: Fornitore[] = [];
+      for (const f of fornitori) {
+        const { rec, errore: e2 } = preparaFornitore({ ...f, fonte }, [...lista, ...recs]);
+        if (e2 || !rec) return errore((e2 || 'Fornitore non valido') + ' (nessun fornitore salvato).');
+        recs.push(rec);
+      }
+      const { error } = await db.rpc('unisci_record', { p_chiave: 'fornitori_v1', p_record: recs });
+      if (error) return errore('Fornitori non salvati: ' + error.message);
+      return testo(`Salvati ${recs.length} fornitori: ` + recs.map((r) => r.nome + (r.eliminato ? ' (tolto)' : '') + ' [' + r.id + ']').join(', ') + '.');
     },
   );
 

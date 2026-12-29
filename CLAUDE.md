@@ -133,6 +133,15 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     arrivo a `INBOX.Da controllare` (creata e iscritta se manca), pubblicita' e spam, la svuota
     Andrea. NESSUNO strumento per inviare, eliminare, segnare lette o toccare altre cartelle.
     Prova locale: Dovecot con namespace `INBOX.` come Aruba e `deno run` dello script di prova.
+    Fornitori (dal 29/12/2026, Andrea: "prendili dalle mail e crea un tuo elenco, poi lo
+    integriamo"): chiave `fornitori_v1` in `dati` (id `forn_...`, nome, categoria, email[], tel,
+    referente, note, fonte MAIL|ANDREA|CHAT, eliminato, timestamp), nessuna modifica al DB: la
+    leggono e scrivono admin, direzione, ufficio come le altre chiavi, gli operai no (policy
+    esistente). Nessuna pagina per ora: si gestisce dal connettore. `posta_contatti` (solo
+    intestazioni di tutte le cartelle tranne bozze/cestino/spam/uscita/Da controllare, fino a 180
+    giorni, si ferma dopo 100 s e dice quante cartelle ha letto, segna i clienti della Rubrica),
+    `fornitori_elenco`, `fornitori_salva` (fino a 30, via `unisci_record`, nome doppio rifiutato,
+    elimina = `eliminato:true`).
 - `sal.html`, "Esporta" (dal 16/11/2026): Report PDF dei SAL fatto come quello del
   sopralluogo (jsPDF, `LOGO_REPORT`, `COLORI_REPORT`, nessun URL nel PDF). Spunte per
   sezione: Cliente (cliente e commessa, con le firme), Cantiere, Descrizione lavori,
