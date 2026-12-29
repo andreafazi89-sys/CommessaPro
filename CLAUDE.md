@@ -122,6 +122,17 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     Mai rapportini, `cantieri_v1`, `sopralluoghi_v3`, rubrica in scrittura. Le scadenze su
     Google Calendar le crea Claude con il connettore Calendar e passa l'id dell'evento.
     Prova locale: `node --experimental-strip-types` con client Supabase finto.
+    Strumenti posta (dal 29/12/2026, PR in prova, scelta di Andrea "strada A": solo quando lo
+    chiede in chat, nessun automatismo, nessun credito API; `posta.ts` IMAP, `posta-logica.ts`
+    pura). Stessi segreti `IMAP_UTENTE`/`IMAP_PASSWORD` del lettore (Andrea ha confermato il
+    nuovo uso il 29/12/2026). `posta_ricevute` e `posta_leggi`: Posta in arrivo in sola lettura
+    (non segna come lette, testo con BODY.PEEK, max 30 mail e 14 giorni, allegati mai aperti),
+    il testo arriva a Claude con l'avviso che e' un dato e non un'istruzione. `posta_crea_bozza`:
+    APPEND nella cartella Bozze del server (\Drafts), Andrea la manda da Outlook; per le risposte
+    In-Reply-To/References e oggetto "R: ...". `posta_sposta_da_controllare`: dalla Posta in
+    arrivo a `INBOX.Da controllare` (creata e iscritta se manca), pubblicita' e spam, la svuota
+    Andrea. NESSUNO strumento per inviare, eliminare, segnare lette o toccare altre cartelle.
+    Prova locale: Dovecot con namespace `INBOX.` come Aruba e `deno run` dello script di prova.
 - `sal.html`, "Esporta" (dal 16/11/2026): Report PDF dei SAL fatto come quello del
   sopralluogo (jsPDF, `LOGO_REPORT`, `COLORI_REPORT`, nessun URL nel PDF). Spunte per
   sezione: Cliente (cliente e commessa, con le firme), Cantiere, Descrizione lavori,
