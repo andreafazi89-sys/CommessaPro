@@ -111,7 +111,7 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     numero). "Abbina e segna Inviato" chiama `abbina_mail_preventivo()` (stesse regole del
     lettore, Accettato/Rifiutato/Non serve rifiutati con messaggio), "Non e' un preventivo"
     `scarta_mail_preventivo()`; esiti ABBINATA, SCARTATA. SQL `sql/2026-12-28_preventivi_mail_abbina*.sql`.
-  - Connettore MCP per Claude (dal 28/12/2026, PR in prova, NON ancora attivo):
+  - Connettore MCP per Claude (dal 28/12/2026, attivo dal 30/12/2026, versione 5 pubblicata):
     Edge Function `supabase/functions/commessapro-mcp` (`index.ts` ingresso, `strumenti.ts`,
     `logica.ts` pura), `verify_jwt = false` in `supabase/config.toml`. Accesso con il server
     OAuth 2.1 di Supabase Auth (registrazione dinamica, chiave di firma JWT asimmetrica) e
@@ -133,6 +133,12 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     arrivo a `INBOX.Da controllare` (creata e iscritta se manca), pubblicita' e spam, la svuota
     Andrea. NESSUNO strumento per inviare, eliminare, segnare lette o toccare altre cartelle.
     Prova locale: Dovecot con namespace `INBOX.` come Aruba e `deno run` dello script di prova.
+    Casella sempre dall'Europa (dal 30/12/2026, dopo l'avviso Aruba di "accessi sospetti"): Claude
+    chiama il connettore dagli USA e Supabase lo fa girare in us-east-1. Gli strumenti posta non aprono
+    la casella da li': `posta-remota.ts` inoltra l'operazione alla stessa funzione con `x-region:
+    eu-west-1` (Irlanda, come DB e lettore) e intestazione `x-commessapro-posta`, con il login di chi
+    chiama e di nuovo il controllo admin. La copia europea controlla `SB_REGION` e rifiuta se non e'
+    eu-west-1. Nessun ripiego dagli USA: se l'inoltro non va, errore.
     Fornitori (dal 29/12/2026, Andrea: "prendili dalle mail e crea un tuo elenco, poi lo
     integriamo"): chiave `fornitori_v1` in `dati` (id `forn_...`, nome, categoria, email[], tel,
     referente, note, fonte MAIL|ANDREA|CHAT, eliminato, timestamp), nessuna modifica al DB: la
