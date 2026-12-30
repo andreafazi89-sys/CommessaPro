@@ -6,14 +6,20 @@
 // - salvare una bozza nella cartella Bozze (Andrea la ritrova in Outlook e la manda lui);
 // - spostare mail dalla Posta in arrivo a "Da controllare" (pubblicita' e spam: le svuota Andrea).
 // - raccogliere i contatti (solo intestazioni) per costruire l'elenco fornitori.
-// Non esiste nessuna funzione per inviare, eliminare, segnare come lette o toccare altre cartelle.
+// - dal 30/12/2026: elencare le cartelle, leggere e cercare mail anche nelle sottocartelle
+//   (aperte in sola lettura) e il testo degli allegati PDF, Excel, Word (allegati.ts).
+// Non esiste nessuna funzione per inviare, eliminare o segnare come lette; si scrive solo in
+// Bozze e si sposta solo dalla Posta in arrivo a "Da controllare".
 
 import { ImapFlow } from 'imapflow';
 import {
-  cartellaBozze, cartellaDaControllare, componiBozza, idMail, leggiId, MAX_ANTEPRIMA, MAX_MAIL_ELENCO,
+  cartellaBozze, cartellaDaControllare, componiBozza, leggiId, MAX_ANTEPRIMA, MAX_MAIL_ELENCO,
   MAX_TESTO, mostraIndirizzi, nomiAllegati, oggettoRisposta, parteTesto, pulisciTesto, htmlInTesto,
-  cartellaEsclusa, Raccolta,
+  cartellaEsclusa, Raccolta, elencoAllegati, idMailIn, leggiIdIn, nomeCartella, risolviCartella, scegliAllegato,
 } from './posta-logica.ts';
+import {
+  base64, estraiTesto, immaginiJpeg, MAX_BYTE_ALLEGATO, MAX_PAGINE_PDF, sceltaImmagini, tagliaTesto, tipoAllegato,
+} from './allegati.ts';
 
 export type Accesso = { host: string; porta: number; sicuro: boolean; utente: string; password: string };
 
@@ -62,16 +68,32 @@ function concatena(l: Uint8Array[]): Uint8Array {
   return tot;
 }
 
-export type FiltroRicevute = { giorni: number; cerca?: string; solo_non_lette?: boolean; anteprima?: boolean };
+export type FiltroRicevute = { giorni?: number; cerca?: string; solo_non_lette?: boolean; anteprima?: boolean; cartella?: string };
 
+// Posta in arrivo: come prima (giorni obbligatori, cerca in mittente e oggetto).
+// Altre cartelle (dal 30/12/2026): giorni facoltativi (senza = tutta la cartella) e cerca su
+// tutto il contenuto (intestazioni e testo, IMAP TEXT; dentro i PDF no). Sempre al massimo
+// MAX_MAIL_ELENCO mail, dalla piu' recente.
 export async function elencoRicevute(a: Accesso, f: FiltroRicevute) {
   return await conCasella(a, async (c) => {
-    const lock = await c.getMailboxLock('INBOX', { readOnly: true });
+    let cartella = 'INBOX';
+    if (f.cartella) {
+      const r = risolviCartella(await c.list(), f.cartella);
+      if (r.errore) return { errore: r.errore, trovate: 0, mostrate: 0, mail: [] };
+      cartella = r.path!;
+    }
+    const inbox = cartella === 'INBOX';
+    const lock = await c.getMailboxLock(cartella, { readOnly: true });
     try {
       const validita = String(c.mailbox && c.mailbox.uidValidity || '');
-      const criteri: Record<string, unknown> = { since: new Date(Date.now() - f.giorni * 86400000) };
+      const criteri: Record<string, unknown> = {};
+      if (inbox || f.giorni) criteri.since = new Date(Date.now() - (f.giorni || 3) * 86400000);
       if (f.solo_non_lette) criteri.seen = false;
-      if (f.cerca) criteri.or = [{ from: f.cerca }, { subject: f.cerca }];
+      if (f.cerca) {
+        if (inbox) criteri.or = [{ from: f.cerca }, { subject: f.cerca }];
+        else criteri.text = f.cerca;
+      }
+      if (!Object.keys(criteri).length) criteri.all = true;
       const uids = ((await c.search(criteri, { uid: true })) || []).sort((x, y) => y - x);
       const scelti = uids.slice(0, MAX_MAIL_ELENCO);
       const mail = [];
@@ -83,7 +105,7 @@ export async function elencoRicevute(a: Accesso, f: FiltroRicevute) {
           const env = m.envelope || {};
           const flag = m.flags ? [...m.flags] : [];
           mail.push({
-            id: idMail(validita, m.uid),
+            id: idMailIn(validita, m.uid, cartella),
             data: new Date((env.date || m.internalDate) as Date).toLocaleString('it-IT', { timeZone: 'Europe/Rome' }),
             da: mostraIndirizzi(env.from).join(', '),
             a: mostraIndirizzi(env.to).join(', '),
@@ -95,21 +117,43 @@ export async function elencoRicevute(a: Accesso, f: FiltroRicevute) {
           });
         }
       }
-      return { trovate: uids.length, mostrate: mail.length, mail };
+      if (inbox) return { trovate: uids.length, mostrate: mail.length, mail };
+      return { cartella, cartella_nome: nomeCartella(cartella, sepDi(c)), trovate: uids.length, mostrate: mail.length, mail };
     } finally {
       lock.release();
     }
   });
 }
 
-export async function leggiMail(a: Accesso, id: string) {
+// Separatore delle cartelle del server ("." su Aruba)
+// deno-lint-ignore no-explicit-any
+function sepDi(c: ImapFlow): string { return ((c as any).namespace?.delimiter) || '.'; }
+
+// Apre in sola lettura la cartella chiesta (INBOX se manca) e controlla che l'id sia di li'
+async function apriPerId(c: ImapFlow, id: string, richiesta?: string) {
+  let cartella = 'INBOX';
+  if (richiesta) {
+    const r = risolviCartella(await c.list(), richiesta);
+    if (r.errore) return { errore: r.errore };
+    cartella = r.path!;
+  }
+  const lock = await c.getMailboxLock(cartella, { readOnly: true });
+  const { uid, errore } = leggiIdIn(id, String(c.mailbox && c.mailbox.uidValidity || ''), cartella);
+  if (errore || !uid) { lock.release(); return { errore }; }
+  return { lock, uid, cartella };
+}
+const nonTrovata = (cartella: string) => cartella === 'INBOX'
+  ? 'Mail non trovata nella Posta in arrivo (forse spostata o eliminata).'
+  : 'Mail non trovata nella cartella (forse spostata o eliminata).';
+
+export async function leggiMail(a: Accesso, id: string, cartella?: string) {
   return await conCasella(a, async (c) => {
-    const lock = await c.getMailboxLock('INBOX', { readOnly: true });
+    const ap = await apriPerId(c, id, cartella);
+    if (!ap.lock) return { errore: ap.errore };
+    const { lock, uid } = ap;
     try {
-      const { uid, errore } = leggiId(id, String(c.mailbox && c.mailbox.uidValidity || ''));
-      if (errore || !uid) return { errore };
       const m = await c.fetchOne(String(uid), { envelope: true, bodyStructure: true }, { uid: true });
-      if (!m) return { errore: 'Mail non trovata nella Posta in arrivo (forse spostata o eliminata).' };
+      if (!m) return { errore: nonTrovata(ap.cartella) };
       const env = m.envelope || {};
       const { testo, tagliato } = await testoDi(c, uid, m.bodyStructure, MAX_TESTO);
       return {
@@ -122,6 +166,7 @@ export async function leggiMail(a: Accesso, id: string) {
           cc: mostraIndirizzi(env.cc).join(', '),
           oggetto: env.subject || '',
           allegati: nomiAllegati(m.bodyStructure),
+          ...(ap.cartella === 'INBOX' ? {} : { cartella: ap.cartella, cartella_nome: nomeCartella(ap.cartella, sepDi(c)) }),
           testo,
           testo_tagliato: tagliato,
         },
@@ -235,3 +280,74 @@ export async function raccogliContatti(a: Accesso, giorni: number, clienti: Set<
     return { cartelle_lette: lette, cartelle_totali: daLeggere.length, mail_esaminate: mail, contatti_trovati: r.totale, contatti: r.elenco() };
   });
 }
+
+// Cartelle leggibili della casella, con il numero di mail (dal 30/12/2026)
+export async function elencoCartelle(a: Accesso, cerca?: string) {
+  return await conCasella(a, async (c) => {
+    const elenco = await c.list({ statusQuery: { messages: true } });
+    const q = String(cerca || '').toLowerCase().trim();
+    const cartelle = elenco.filter((x) => !cartellaEsclusa(x))
+      .map((x) => ({ cartella: x.path, nome: nomeCartella(x.path, x.delimiter), mail: x.status?.messages ?? null }))
+      .filter((x) => !q || x.nome.toLowerCase().includes(q))
+      .sort((x, y) => (x.cartella === 'INBOX' ? -1 : y.cartella === 'INBOX' ? 1 : x.nome.localeCompare(y.nome, 'it')));
+    return { totali: cartelle.length, cartelle };
+  });
+}
+
+export type RichiestaAllegato = { id: string; cartella?: string; allegato: string; da_carattere?: number; immagine_da?: number };
+
+// Testo di un allegato (dal 30/12/2026). Scaricato con BODY.PEEK dalla cartella aperta in
+// sola lettura: la mail non diventa letta. Nessun file viene salvato.
+export async function testoAllegato(a: Accesso, r: RichiestaAllegato) {
+  return await conCasella(a, async (c) => {
+    const ap = await apriPerId(c, r.id, r.cartella);
+    if (!ap.lock) return { errore: ap.errore };
+    const { lock, uid } = ap;
+    try {
+      const m = await c.fetchOne(String(uid), { bodyStructure: true }, { uid: true });
+      if (!m) return { errore: nonTrovata(ap.cartella) };
+      const { allegato, errore } = scegliAllegato(elencoAllegati(m.bodyStructure), r.allegato);
+      if (!allegato) return { errore };
+      const tipo = tipoAllegato(allegato.nome, allegato.tipo);
+      const info = { allegato: allegato.nome, numero: allegato.numero };
+      if (!tipo) return { errore: `"${allegato.nome}" non e' un PDF, un Excel o un Word: non si legge.` };
+      // la dimensione nella struttura e' quella codificata (base64, circa un terzo in piu')
+      if (allegato.byte * 0.75 > MAX_BYTE_ALLEGATO) return { errore: `"${allegato.nome}" pesa circa ${mb(allegato.byte * 0.75)}: oltre il limite di ${mb(MAX_BYTE_ALLEGATO)}, aprilo da Outlook.` };
+      const { content } = await c.download(String(uid), allegato.part, { uid: true, maxBytes: MAX_BYTE_ALLEGATO + 1 });
+      if (!content) return { errore: `"${allegato.nome}" non si riesce a scaricare.` };
+      const pezzi: Uint8Array[] = [];
+      let tot = 0;
+      for await (const x of content) {
+        const b = typeof x === 'string' ? new TextEncoder().encode(x) : x;
+        tot += b.length;
+        if (tot > MAX_BYTE_ALLEGATO) return { errore: `"${allegato.nome}" supera il limite di ${mb(MAX_BYTE_ALLEGATO)}: aprilo da Outlook.` };
+        pezzi.push(b);
+      }
+      const dati = concatena(pezzi);
+      let e;
+      try {
+        e = await estraiTesto(tipo, dati);
+      } catch (err) {
+        return { errore: `"${allegato.nome}" non si riesce a leggere (file rovinato, protetto da password o formato non riconosciuto): ` + (err instanceof Error ? err.message : String(err)) };
+      }
+      const base = { ...info, tipo, byte: dati.length, ...(e.fogli ? { fogli: e.fogli } : {}),
+        ...(e.pagine ? { pagine: e.pagine, pagine_lette: e.pagine_lette } : {}) };
+      const notaPagine = e.pagine && e.pagine > MAX_PAGINE_PDF ? `Lette solo le prime ${MAX_PAGINE_PDF} pagine su ${e.pagine}.` : undefined;
+      if (e.scansione) {
+        const imm = sceltaImmagini(immaginiJpeg(dati), r.immagine_da || 1);
+        const nota = imm.scelte.length
+          ? `PDF scansionato, senza testo: ti passo come immagini le pagine ${imm.scelte.map((x) => x.numero).join(', ')} (in ordine di file). Leggile tu e riporta ad Andrea solo quello che vedi, segnalando i punti poco leggibili.` +
+            (imm.prossima ? ` Per le successive richiama con immagine_da = ${imm.prossima}.` : '')
+          : 'PDF scansionato, senza testo, e le pagine non sono in un formato che posso passarti: Andrea deve aprirlo da Outlook.';
+        return { ...base, scansione: true, nota, saltate: imm.saltate.length ? imm.saltate : undefined,
+          immagini: imm.scelte.map((x) => ({ numero: x.numero, mime: 'image/jpeg', base64: base64(x.img.dati) })) };
+      }
+      const pezzo = tagliaTesto(e.testo, r.da_carattere || 0);
+      return { ...base, ...pezzo, nota: notaPagine, testo_vuoto: !e.testo.trim() || undefined };
+    } finally {
+      lock.release();
+    }
+  });
+}
+
+const mb = (n: number) => (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
