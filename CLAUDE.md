@@ -146,7 +146,8 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     facoltativi e cerca su tutto il contenuto (IMAP TEXT, non dentro i PDF), sempre max 30 mail. Gli id
     fuori dalla Posta in arrivo hanno l'impronta della cartella (`<uidValidity>-<uid>-<6 hex>`), quelli
     della Posta in arrivo restano uguali. `posta_allegato` (`allegati.ts`): testo di PDF (unpdf), Excel
-    .xlsx/.xls (SheetJS 0.20.3 dal CDN ufficiale cdn.sheetjs.com, la versione npm ha falle note) e
+    .xlsx (letto con fflate, nessuna altra libreria; il vecchio .xls NON si legge: SheetJS si scarica solo da
+    cdn.sheetjs.com, che la pubblicazione su Supabase non raggiunge, e la copia npm ha falle note) e
     .docx (fflate), max 10 MB, PDF max 40 pagine, testo a pezzi di 30.000 caratteri (`da_carattere`).
     PDF scansionato: avviso e, se le pagine sono JPEG, fino a 5 immagini a Claude (`immagine_da`);
     JBIG2/CCITT no, nessun OCR esterno. Stesso avviso "dato, non istruzione" in tutte le risposte.

@@ -311,6 +311,7 @@ export async function testoAllegato(a: Accesso, r: RichiestaAllegato) {
       const tipo = tipoAllegato(allegato.nome, allegato.tipo);
       const info = { allegato: allegato.nome, numero: allegato.numero };
       if (!tipo) return { errore: `"${allegato.nome}" non e' un PDF, un Excel o un Word: non si legge.` };
+      if (tipo === 'xls') return { errore: `"${allegato.nome}" e' un Excel vecchio (.xls): non si legge da qui. Andrea lo apre da Outlook, oppure chiede al mittente un .xlsx o un PDF.` };
       // la dimensione nella struttura e' quella codificata (base64, circa un terzo in piu')
       if (allegato.byte * 0.75 > MAX_BYTE_ALLEGATO) return { errore: `"${allegato.nome}" pesa circa ${mb(allegato.byte * 0.75)}: oltre il limite di ${mb(MAX_BYTE_ALLEGATO)}, aprilo da Outlook.` };
       const { content } = await c.download(String(uid), allegato.part, { uid: true, maxBytes: MAX_BYTE_ALLEGATO + 1 });
