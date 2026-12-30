@@ -7,7 +7,6 @@
     "zod/v4": "npm:zod@^4.2.0/v4",
     "imapflow": "npm:imapflow@2.15.2",
     "unpdf": "npm:unpdf@2.2.3",
-    "fflate": "npm:fflate@0.8.2",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
+    "fflate": "npm:fflate@0.8.2"
   }
 }

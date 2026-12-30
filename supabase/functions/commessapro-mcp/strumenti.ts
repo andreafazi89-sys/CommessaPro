@@ -278,7 +278,7 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
       title: 'Leggi un allegato',
       description:
         'Restituisce il testo di un allegato di una mail (id da posta_ricevute, cartella se non e\' la ' +
-        'Posta in arrivo): PDF, Excel (.xlsx, .xls) e Word (.docx), es. le offerte dei fornitori. ' +
+        'Posta in arrivo): PDF, Excel (.xlsx; il vecchio .xls no) e Word (.docx), es. le offerte dei fornitori. ' +
         `Fino a ${MAX_BYTE_ALLEGATO / 1024 / 1024} MB e ${MAX_PAGINE_PDF} pagine; il testo arriva a pezzi di ${MAX_TESTO_ALLEGATO} ` +
         'caratteri (prossimo_da: richiama con da_carattere). Un PDF scansionato non ha testo: se le ' +
         `pagine sono foto JPEG arrivano come immagini (${MAX_IMMAGINI} alla volta, immagine_da per le ` +
