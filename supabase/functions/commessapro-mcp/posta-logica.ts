@@ -260,3 +260,102 @@ export function preparaFornitore(f: FornitoreIn, esistenti: Fornitore[], adesso 
     },
   };
 }
+
+// ── Cartelle e allegati (dal 30/12/2026) ──
+
+// Nome leggibile: "INBOX.FAO.P0143" -> "Posta in arrivo > FAO > P0143"
+export function nomeCartella(path: string, sep = '.'): string {
+  const pezzi = String(path).split(sep || '.');
+  if (pezzi[0].toUpperCase() === 'INBOX') pezzi[0] = 'Posta in arrivo';
+  return pezzi.join(' > ');
+}
+
+// Impronta corta del nome cartella, dentro l'id delle mail fuori dalla Posta in arrivo:
+// cosi' un id non si puo' usare per errore su un'altra cartella (FNV-1a, 6 cifre esadecimali).
+export function impronta(cartella: string): string {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(cartella)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0').slice(0, 6);
+}
+
+const eInbox = (c?: string | null) => !c || c.toUpperCase() === 'INBOX';
+
+// Id di una mail in una cartella qualsiasi: nella Posta in arrivo resta "<uidValidity>-<uid>"
+// come prima, nelle altre "<uidValidity>-<uid>-<impronta>".
+export function idMailIn(validita: string | number | bigint, uid: number, cartella?: string | null): string {
+  return eInbox(cartella) ? idMail(validita, uid) : idMail(validita, uid) + '-' + impronta(cartella!);
+}
+export function leggiIdIn(id: string, validita: string | number | bigint, cartella?: string | null): { uid?: number; errore?: string } {
+  const m = String(id || '').trim().match(/^(\d+)-(\d+)(?:-([0-9a-f]{6}))?$/);
+  if (!m) return { errore: 'Id mail non valido: usa quello restituito da posta_ricevute.' };
+  if (eInbox(cartella)) {
+    if (m[3]) return { errore: 'Questo id e\' di una mail in un\'altra cartella: indica la cartella in cui l\'hai trovata.' };
+    return leggiId(id, validita);
+  }
+  if (m[3] !== impronta(cartella!)) return { errore: 'Id e cartella non corrispondono: usa la cartella indicata da posta_ricevute per questa mail.' };
+  return leggiId(m[1] + '-' + m[2], validita);
+}
+
+// Trova la cartella chiesta da Claude tra quelle della casella: per percorso del server
+// ("INBOX.FAO.P0143"), per nome leggibile ("Posta in arrivo > FAO > P0143", anche con "/")
+// o per l'ultimo pezzo se e' unico ("P0143"). Le cartelle escluse non si aprono.
+export function risolviCartella(elenco: (Cartella & { flags?: Set<string> | string[] })[], richiesta?: string | null): { path?: string; errore?: string } {
+  const q = String(richiesta || '').trim();
+  if (!q || /^(inbox|posta in arrivo)$/i.test(q)) return { path: 'INBOX' };
+  const norm = (s: string) => s.toLowerCase().replace(/\s*(>|\/|\\)\s*/g, '>').replace(/\s+/g, ' ').trim();
+  const nq = norm(q);
+  const candidati = elenco.filter((c) => !cartellaEsclusaPerLettura(c));
+  const esatta = candidati.find((c) => c.path.toLowerCase() === q.toLowerCase())
+    || candidati.find((c) => norm(nomeCartella(c.path, c.delimiter)) === nq)
+    || candidati.find((c) => norm(c.path.split(c.delimiter || '.').join('>')) === nq);
+  if (esatta) return { path: esatta.path };
+  const finale = candidati.filter((c) => norm(nomeCartella(c.path, c.delimiter)).endsWith('>' + nq));
+  if (finale.length === 1) return { path: finale[0].path };
+  if (finale.length > 1) return { errore: `Piu' cartelle si chiamano "${q}": ` + finale.slice(0, 8).map((c) => nomeCartella(c.path, c.delimiter)).join('; ') + '. Indica quella intera.' };
+  const esclusa = (c: Cartella) => c.path.toLowerCase() === q.toLowerCase() || norm(nomeCartella(c.path, c.delimiter)) === nq
+    || norm(nomeCartella(c.path, c.delimiter)).endsWith('>' + nq);
+  if (elenco.some((c) => cartellaEsclusaPerLettura(c) && esclusa(c))) {
+    return { errore: `La cartella "${q}" non si legge (cestino, spam, bozze, posta in uscita o Da controllare).` };
+  }
+  return { errore: `Cartella "${q}" non trovata: usa posta_cartelle per l'elenco.` };
+}
+
+// Per leggere: come per i contatti (fuori cestino, spam, bozze, uscita, Da controllare),
+// ma la Posta inviata e' leggibile.
+export function cartellaEsclusaPerLettura(c: Cartella & { flags?: Set<string> | string[] }): boolean {
+  return cartellaEsclusa(c);
+}
+
+export type Allegato = { numero: number; nome: string; part: string; tipo: string; byte: number };
+
+// Allegati con il loro numero (1, 2, ...) e la parte MIME da scaricare
+export function elencoAllegati(p: (Parte & { size?: number }) | undefined | null): Allegato[] {
+  const ris: Allegato[] = [];
+  const visita = (x: (Parte & { size?: number }) | undefined | null) => {
+    if (!x) return;
+    const nome = x.dispositionParameters?.filename || x.parameters?.name;
+    if (nome && !(x.childNodes || []).length) {
+      ris.push({ numero: ris.length + 1, nome, part: x.part || '1', tipo: (x.type || '').toLowerCase(), byte: Number(x.size || 0) });
+    }
+    for (const f of x.childNodes || []) visita(f);
+  };
+  visita(p);
+  return ris;
+}
+
+// Allegato chiesto: per numero ("2"), per nome intero o per un pezzo del nome se unico
+export function scegliAllegato(lista: Allegato[], richiesta: string): { allegato?: Allegato; errore?: string } {
+  const q = String(richiesta || '').trim();
+  if (!lista.length) return { errore: 'La mail non ha allegati.' };
+  const elenco = () => lista.map((a) => `${a.numero}) ${a.nome}`).join('; ');
+  if (/^\d+$/.test(q)) {
+    const a = lista.find((x) => x.numero === Number(q));
+    return a ? { allegato: a } : { errore: `Allegato numero ${q} inesistente. Allegati: ${elenco()}.` };
+  }
+  const uguali = lista.filter((a) => a.nome.toLowerCase() === q.toLowerCase());
+  if (uguali.length === 1) return { allegato: uguali[0] };
+  const simili = uguali.length ? uguali : lista.filter((a) => a.nome.toLowerCase().includes(q.toLowerCase()));
+  if (simili.length === 1) return { allegato: simili[0] };
+  if (simili.length > 1) return { errore: `Piu' allegati corrispondono a "${q}": indica il numero. Allegati: ${elenco()}.` };
+  return { errore: `Allegato "${q}" non trovato. Allegati: ${elenco()}.` };
+}

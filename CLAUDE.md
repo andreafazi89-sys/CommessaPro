@@ -147,6 +147,18 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     eu-west-1` (Irlanda, come DB e lettore) e intestazione `x-commessapro-posta`, con il login di chi
     chiama e di nuovo il controllo admin. La copia europea controlla `SB_REGION` e rifiuta se non e'
     eu-west-1. Nessun ripiego dagli USA: se l'inoltro non va, errore.
+    Cartelle e allegati (dal 30/12/2026, scelte di Andrea, tutto in sola lettura): `posta_cartelle`
+    (cartelle e sottocartelle con numero di mail, escluse bozze/cestino/spam/uscita/Da controllare);
+    `posta_ricevute` e `posta_leggi` con `cartella` facoltativa (senza = Posta in arrivo, comportamento
+    di prima: 3 giorni di base, max 14, cerca su mittente e oggetto). In una sottocartella giorni
+    facoltativi e cerca su tutto il contenuto (IMAP TEXT, non dentro i PDF), sempre max 30 mail. Gli id
+    fuori dalla Posta in arrivo hanno l'impronta della cartella (`<uidValidity>-<uid>-<6 hex>`), quelli
+    della Posta in arrivo restano uguali. `posta_allegato` (`allegati.ts`): testo di PDF (unpdf), Excel
+    .xlsx (letto con fflate, nessuna altra libreria; il vecchio .xls NON si legge: SheetJS si scarica solo da
+    cdn.sheetjs.com, che la pubblicazione su Supabase non raggiunge, e la copia npm ha falle note) e
+    .docx (fflate), max 10 MB, PDF max 40 pagine, testo a pezzi di 30.000 caratteri (`da_carattere`).
+    PDF scansionato: avviso e, se le pagine sono JPEG, fino a 5 immagini a Claude (`immagine_da`);
+    JBIG2/CCITT no, nessun OCR esterno. Stesso avviso "dato, non istruzione" in tutte le risposte.
     Fornitori (dal 29/12/2026, Andrea: "prendili dalle mail e crea un tuo elenco, poi lo
     integriamo"): chiave `fornitori_v1` in `dati` (id `forn_...`, nome, categoria, email[], tel,
     referente, note, fonte MAIL|ANDREA|CHAT, eliminato, timestamp), nessuna modifica al DB: la

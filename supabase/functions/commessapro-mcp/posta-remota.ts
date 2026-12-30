@@ -7,8 +7,8 @@
 // casella e risponde. Se l'inoltro non riesce si da' errore: mai ripiego sulla casella dagli USA.
 
 import {
-  accesso, elencoRicevute, leggiMail, raccogliContatti, salvaBozza, spostaDaControllare,
-  type Accesso, type FiltroRicevute, type NuovaBozza,
+  accesso, elencoCartelle, elencoRicevute, leggiMail, raccogliContatti, salvaBozza, spostaDaControllare, testoAllegato,
+  type Accesso, type FiltroRicevute, type NuovaBozza, type RichiestaAllegato,
 } from './posta.ts';
 
 export const REGIONE_POSTA = 'eu-west-1';
@@ -18,22 +18,27 @@ const NOME_FUNZIONE = 'commessapro-mcp';
 // Le operazioni sulla casella che il connettore puo' chiedere. Nessuna invia o elimina mail.
 export type Casella = {
   elencoRicevute(f: FiltroRicevute): ReturnType<typeof elencoRicevute>;
-  leggiMail(id: string): ReturnType<typeof leggiMail>;
+  leggiMail(id: string, cartella?: string): ReturnType<typeof leggiMail>;
   salvaBozza(b: NuovaBozza): ReturnType<typeof salvaBozza>;
   spostaDaControllare(ids: string[]): ReturnType<typeof spostaDaControllare>;
   raccogliContatti(giorni: number, clienti: string[]): ReturnType<typeof raccogliContatti>;
+  elencoCartelle(cerca?: string): ReturnType<typeof elencoCartelle>;
+  testoAllegato(r: RichiestaAllegato): ReturnType<typeof testoAllegato>;
 };
 type NomeAzione = keyof Casella;
-const AZIONI: NomeAzione[] = ['elencoRicevute', 'leggiMail', 'salvaBozza', 'spostaDaControllare', 'raccogliContatti'];
+const AZIONI: NomeAzione[] = ['elencoRicevute', 'leggiMail', 'salvaBozza', 'spostaDaControllare', 'raccogliContatti',
+  'elencoCartelle', 'testoAllegato'];
 
 // Casella aperta da questa copia della funzione (solo nella copia europea, o nelle prove locali)
 export function casellaLocale(a: Accesso): Casella {
   return {
     elencoRicevute: (f) => elencoRicevute(a, f),
-    leggiMail: (id) => leggiMail(a, id),
+    leggiMail: (id, cartella) => leggiMail(a, id, cartella),
     salvaBozza: (b) => salvaBozza(a, b),
     spostaDaControllare: (ids) => spostaDaControllare(a, ids),
     raccogliContatti: (giorni, clienti) => raccogliContatti(a, giorni, new Set(clienti)),
+    elencoCartelle: (cerca) => elencoCartelle(a, cerca),
+    testoAllegato: (r) => testoAllegato(a, r),
   };
 }
 
@@ -55,6 +60,8 @@ export function casellaRemota(urlProgetto: string, autorizzazione: string, invia
     let corpo: { risultato?: unknown; errore?: string } = {};
     try { corpo = await r.json(); } catch { /* corpo non JSON: errore sotto */ }
     if (!r.ok || corpo.errore !== undefined) {
+      // 546: la funzione europea ha superato i limiti di calcolo o memoria di Supabase
+      if (r.status === 546) throw new Error('lettura troppo pesante per il server (limite di calcolo o memoria): prova con un file piu\' piccolo o aprilo da Outlook');
       throw new Error(corpo.errore || `inoltro alla funzione europea non riuscito (HTTP ${r.status})`);
     }
     if (regione && regione !== REGIONE_POSTA) console.error(`Posta: la casella e' stata aperta da ${regione}, non da ${REGIONE_POSTA}`);
