@@ -143,3 +143,120 @@ export function oggettoRisposta(o: string | undefined | null): string {
   const s = String(o || '').trim();
   return /^(re|r|ris)\s*:/i.test(s) ? s : 'R: ' + s;
 }
+
+// ── Contatti e fornitori ──
+
+export const MAX_GIORNI_CONTATTI = 180;
+export const MAX_CONTATTI = 80;
+
+// Cartelle da non leggere per i contatti: bozze, cestino, spam, posta in uscita e la nostra
+// "Da controllare" (pubblicita'). Le cartelle delle commesse si leggono.
+const USI_ESCLUSI = ['\\Drafts', '\\Trash', '\\Junk'];
+const NOMI_ESCLUSI = ['drafts', 'bozze', 'trash', 'cestino', 'deleted items', 'deleted messages',
+  'elementi eliminati', 'posta eliminata', 'junk', 'spam', 'posta indesiderata', 'junk e-mail',
+  'outbox', 'posta in uscita', NOME_DA_CONTROLLARE.toLowerCase()];
+type CartellaImap = Cartella & { flags?: Set<string> | string[] };
+export function cartellaEsclusa(c: CartellaImap): boolean {
+  const flags = c.flags ? [...c.flags] : [];
+  if (flags.some((f) => /^\\noselect$|^\\nonexistent$/i.test(f))) return true;
+  if (c.specialUse && USI_ESCLUSI.includes(c.specialUse)) return true;
+  const nomi = [c.path, c.name || ''].map((x) => x.toLowerCase());
+  return nomi.some((n) => NOMI_ESCLUSI.includes(n) || NOMI_ESCLUSI.some((e) => n.endsWith('.' + e) || n.endsWith('/' + e)));
+}
+
+export const dominio = (indirizzo: string) => (String(indirizzo).toLowerCase().split('@')[1] || '');
+
+// Domini di caselle personali e di servizi: il dominio non dice chi e' la ditta
+const DOMINI_GENERICI = new Set(['gmail.com', 'libero.it', 'hotmail.com', 'hotmail.it', 'outlook.com',
+  'outlook.it', 'yahoo.com', 'yahoo.it', 'icloud.com', 'me.com', 'alice.it', 'tiscali.it', 'virgilio.it',
+  'tim.it', 'live.com', 'live.it', 'fastwebnet.it', 'email.it', 'pec.it', 'legalmail.it', 'arubapec.it']);
+export const dominioGenerico = (d: string) => DOMINI_GENERICI.has(d);
+
+// Indirizzi automatici: non sono persone a cui scrivere
+export function indirizzoAutomatico(indirizzo: string): boolean {
+  return /^(no-?reply|do-?not-?reply|newsletter|news|notifiche?|notifications?|mailer-daemon|postmaster|info-noreply|marketing|promo)\b/i
+    .test(String(indirizzo).split('@')[0] || '');
+}
+
+export type Contatto = {
+  indirizzo: string; nome: string; dominio: string; ricevute: number; inviate: number;
+  ultima: string; oggetti: string[]; cartelle: string[]; in_rubrica_clienti: boolean;
+};
+
+export class Raccolta {
+  private m = new Map<string, Contatto & { t: number }>();
+  constructor(private mio: string, private clienti: Set<string>) {}
+  aggiungi(a: { address?: string; name?: string }, verso: 'ricevuta' | 'inviata', data: Date, oggetto: string, cartella: string) {
+    const ind = String(a.address || '').trim().toLowerCase();
+    if (!ind.includes('@') || dominio(ind) === dominio(this.mio) || indirizzoAutomatico(ind)) return;
+    let c = this.m.get(ind);
+    if (!c) {
+      const d = dominio(ind);
+      c = { indirizzo: ind, nome: '', dominio: d, ricevute: 0, inviate: 0, ultima: '', oggetti: [], cartelle: [],
+        in_rubrica_clienti: this.clienti.has(ind) || (!dominioGenerico(d) && this.clienti.has('@' + d)), t: 0 };
+      this.m.set(ind, c);
+    }
+    if (a.name && !c.nome) c.nome = a.name;
+    if (verso === 'ricevuta') c.ricevute++; else c.inviate++;
+    const t = data.getTime() || 0;
+    if (t > c.t) { c.t = t; c.ultima = data.toISOString().slice(0, 10); }
+    if (oggetto && c.oggetti.length < 3 && !c.oggetti.includes(oggetto)) c.oggetti.push(oggetto.slice(0, 120));
+    if (cartella !== 'INBOX' && c.cartelle.length < 3 && !c.cartelle.includes(cartella)) c.cartelle.push(cartella);
+  }
+  // Prima chi ha scambiato piu' mail in entrambi i versi (le pubblicita' sono solo ricevute)
+  elenco(max = MAX_CONTATTI): Contatto[] {
+    return [...this.m.values()]
+      .sort((x, y) => (Math.min(y.inviate, 1) - Math.min(x.inviate, 1)) || (y.ricevute + y.inviate) - (x.ricevute + x.inviate) || y.t - x.t)
+      .slice(0, max)
+      .map(({ t: _t, ...c }) => c);
+  }
+  get totale() { return this.m.size; }
+}
+
+// Indirizzi e domini dei clienti in Rubrica: per segnalare che un contatto e' un cliente
+export function clientiDaRubrica(rubrica: { email?: string; eliminato?: boolean }[]): Set<string> {
+  const s = new Set<string>();
+  for (const r of rubrica || []) {
+    if (!r || r.eliminato) continue;
+    for (const e of String(r.email || '').toLowerCase().split(/[\s,;]+/).filter((x) => x.includes('@'))) {
+      s.add(e);
+      if (!dominioGenerico(dominio(e))) s.add('@' + dominio(e));
+    }
+  }
+  return s;
+}
+
+export type Fornitore = {
+  id: string; nome: string; categoria?: string; email?: string[]; tel?: string; referente?: string;
+  note?: string; fonte?: string; eliminato?: boolean; timestamp?: number;
+};
+export type FornitoreIn = Partial<Fornitore> & { elimina?: boolean };
+
+// Prepara un record di fornitori_v1: nuovo (id generato) o modifica di uno esistente (solo i
+// campi passati cambiano). Eliminare = marcare eliminato, come tutto il resto di dati.
+export function preparaFornitore(f: FornitoreIn, esistenti: Fornitore[], adesso = Date.now()): { rec?: Fornitore; errore?: string } {
+  const vecchio = f.id ? esistenti.find((x) => x.id === f.id) : undefined;
+  if (f.id && !vecchio) return { errore: `Fornitore ${f.id} non trovato: per uno nuovo ometti id.` };
+  const email = f.email === undefined ? vecchio?.email : f.email.map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+  const male = (email || []).find((x) => !RE_MAIL.test(x));
+  if (male) return { errore: 'Indirizzo non valido: ' + male };
+  const nome = String(f.nome ?? vecchio?.nome ?? '').trim();
+  if (!nome) return { errore: 'Manca il nome del fornitore.' };
+  if (!vecchio && esistenti.some((x) => !x.eliminato && x.nome.toLowerCase() === nome.toLowerCase())) {
+    return { errore: `C'e' gia' un fornitore "${nome}": per cambiarlo passa il suo id.` };
+  }
+  const campo = (k: 'categoria' | 'tel' | 'referente' | 'note') => {
+    const v = f[k] !== undefined ? String(f[k]).trim() : vecchio?.[k];
+    return v ? String(v).slice(0, 500) : undefined;
+  };
+  return {
+    rec: {
+      id: vecchio?.id || 'forn_' + adesso.toString(36) + Math.random().toString(36).slice(2, 6),
+      nome: nome.slice(0, 200),
+      categoria: campo('categoria'), email: email || [], tel: campo('tel'), referente: campo('referente'),
+      note: campo('note'), fonte: vecchio?.fonte || f.fonte || 'CHAT',
+      eliminato: f.elimina ? true : (vecchio?.eliminato || false),
+      timestamp: adesso,
+    },
+  };
+}
