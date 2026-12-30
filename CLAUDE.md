@@ -111,14 +111,21 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     numero). "Abbina e segna Inviato" chiama `abbina_mail_preventivo()` (stesse regole del
     lettore, Accettato/Rifiutato/Non serve rifiutati con messaggio), "Non e' un preventivo"
     `scarta_mail_preventivo()`; esiti ABBINATA, SCARTATA. SQL `sql/2026-12-28_preventivi_mail_abbina*.sql`.
-  - Connettore MCP per Claude (dal 28/12/2026, PR in prova, NON ancora attivo):
+  - Connettore MCP per Claude (ATTIVO dal 28/12/2026, provato da Andrea il 30/12/2026):
     Edge Function `supabase/functions/commessapro-mcp` (`index.ts` ingresso, `strumenti.ts`,
     `logica.ts` pura), `verify_jwt = false` in `supabase/config.toml`. Accesso con il server
-    OAuth 2.1 di Supabase Auth (registrazione dinamica, chiave di firma JWT asimmetrica) e
+    OAuth 2.1 di Supabase Auth (chiave di firma ES256; registrazione dinamica SPENTA: Claude e'
+    l'unica app OAuth, client pubblico registrato a mano con redirect
+    `https://claude.ai/api/mcp/auth_callback`; Site URL = indirizzo GitHub Pages dell'app) e
     pagina di consenso `oauth-consent.html` (login, poi Consenti/Rifiuta; solo l'admin).
     Strumenti: `cerca_commessa` e `leggi_appunti` (sola lettura, `readOnlyHint`),
     `aggiungi_appunto` (solo insert in `appunti_commessa`, fonte CHAT, senza commessa certa
     va in DA_SMISTARE). Ogni strumento rifiuta chi non passa `scrive_appunti()`, oltre alle RLS.
+    Modifiche (dal 30/12/2026, `modifiche.ts` e `modifiche-logica.ts` pura, `destructiveHint`
+    quindi Claude chiede sempre conferma): `segna_fatto`, `modifica_appunto` (testo, tipo,
+    scadenza, commessa: assegnare un DA_SMISTARE lo rende NOTA), `elimina_appunto` (marca
+    `eliminato`), `cambia_stato_preventivo` (upsert su `preventivi_stato` con le regole di
+    `salvaStatoPrev()`, date mancanti: quella salvata o oggi; solo `modifica_preventivi()`).
     Mai rapportini, `cantieri_v1`, `sopralluoghi_v3`, rubrica in scrittura. Le scadenze su
     Google Calendar le crea Claude con il connettore Calendar e passa l'id dell'evento.
     Prova locale: `node --experimental-strip-types` con client Supabase finto.

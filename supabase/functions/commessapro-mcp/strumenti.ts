@@ -1,6 +1,6 @@
 // Strumenti dell'MCP di CommessaPro (prima versione, 28/12/2026; posta dal 29/12/2026, in fondo).
 // Commesse: cerca_commessa e leggi_appunti (sola lettura), aggiungi_appunto (solo inserimento
-// in appunti_commessa). Nessuna modifica, nessuna cancellazione, mai rapportini,
+// in appunti_commessa); modifiche con conferma in modifiche.ts. Mai rapportini,
 // cantieri_v1, sopralluoghi_v3 o rubrica. Il client Supabase arriva gia' con il login
 // dell'utente: valgono le policy RLS, e in piu' qui si accetta solo l'admin.
 // Posta: quattro strumenti sulla casella Aruba (vedi posta.ts), mai invio ne' eliminazione.
@@ -14,6 +14,7 @@ import {
   clientiDaRubrica, controllaIndirizzi, MAX_DESTINATARI, MAX_GIORNI, MAX_GIORNI_CONTATTI, MAX_MAIL_ELENCO,
   preparaFornitore, type Fornitore,
 } from './posta-logica.ts';
+import { registraModifiche } from './modifiche.ts';
 import { cercaCommesse, dataIt, nomeCommessa, preparaAppunto, type Cantiere, type Sopralluogo } from './logica.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -89,7 +90,8 @@ export function creaServer(db: Db): McpServer {
       if (e) return errore(e);
       const nomi = new Map(sops.filter(s => s && s.id).map(s => [s.id, nomeCommessa(s)]));
       const campi = 'id, sopralluogo_id, tipo, testo, scadenza, creato_il';
-      const riga = (a: { sopralluogo_id: string | null; tipo: string; testo: string; scadenza: string | null; creato_il: string }) => ({
+      const riga = (a: { id: string; sopralluogo_id: string | null; tipo: string; testo: string; scadenza: string | null; creato_il: string }) => ({
+        id: a.id,
         commessa: a.sopralluogo_id ? (nomi.get(a.sopralluogo_id) || a.sopralluogo_id) : '',
         tipo: a.tipo, testo: a.testo, scadenza: dataIt(a.scadenza || ''), scritto_il: dataIt(a.creato_il),
       });
@@ -401,6 +403,9 @@ export function creaServer(db: Db): McpServer {
       return testo(`Salvati ${recs.length} fornitori: ` + recs.map((r) => r.nome + (r.eliminato ? ' (tolto)' : '') + ' [' + r.id + ']').join(', ') + '.');
     },
   );
+
+  // Modifiche (dal 30/12/2026): fatto, correggi, elimina appunto, stato preventivo
+  registraModifiche(server, db);
 
   return server;
 }
