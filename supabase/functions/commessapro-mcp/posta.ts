@@ -118,7 +118,12 @@ export async function elencoRicevute(a: Accesso, f: FiltroRicevute) {
         }
       }
       if (inbox) return { trovate: uids.length, mostrate: mail.length, mail };
-      return { cartella, cartella_nome: nomeCartella(cartella, sepDi(c)), trovate: uids.length, mostrate: mail.length, mail };
+      const totali = Number(c.mailbox && c.mailbox.exists || 0);
+      const note: string[] = [];
+      if (f.giorni && uids.length < totali) note.push(`Filtro di ${f.giorni} giorni: la cartella ha ${totali} mail in tutto. Richiama senza giorni per vederle tutte.`);
+      if (uids.length > mail.length) note.push(`Mostrate le ${mail.length} piu' recenti su ${uids.length}: per le altre restringi con cerca.`);
+      return { cartella, cartella_nome: nomeCartella(cartella, sepDi(c)), mail_in_cartella: totali, trovate: uids.length, mostrate: mail.length,
+        ...(note.length ? { nota: note.join(' ') } : {}), mail };
     } finally {
       lock.release();
     }

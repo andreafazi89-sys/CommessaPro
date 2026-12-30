@@ -217,15 +217,16 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
     {
       title: 'Elenco mail ricevute',
       description:
-        'Elenca le mail della Posta in arrivo di Andrea (casella aziendale), dalla piu\' recente: id, data, ' +
-        'mittente, oggetto, se letta o gia\' risposta, nomi degli allegati e le prime righe del testo. ' +
-        `Al massimo ${MAX_MAIL_ELENCO} mail, ultimi ${MAX_GIORNI} giorni. Non segna nulla come letto. ` +
-        'Usalo per il riepilogo: cosa chiede risposta, cosa e\' pubblicita\', a quale commessa si lega ' +
-        '(poi cerca_commessa). Con cartella (da posta_cartelle) legge invece una sottocartella, ' +
-        'es. quella di una commessa: li\' i giorni sono facoltativi (senza: tutta la cartella) e cerca ' +
-        'trova la parola in mittente, oggetto e testo (non dentro i PDF). Sola lettura.',
+        'Elenca le mail dalla piu\' recente: id, data, mittente, oggetto, se letta o gia\' risposta, nomi ' +
+        `degli allegati e le prime righe del testo, al massimo ${MAX_MAIL_ELENCO} mail. Non segna nulla come letto. ` +
+        `Senza cartella: Posta in arrivo, ultimi ${MAX_GIORNI} giorni al massimo (di base 3), per il riepilogo ` +
+        '(cosa chiede risposta, cosa e\' pubblicita\', a quale commessa si lega, poi cerca_commessa). ' +
+        'Con cartella (da posta_cartelle, es. la cartella di una commessa): NESSUN limite di giorni, ' +
+        'legge tutta la cartella; NON passare giorni se non lo chiede Andrea. Li\' cerca trova la parola ' +
+        'in mittente, oggetto e testo (non dentro i PDF). Se le mail sono piu\' di ' + MAX_MAIL_ELENCO +
+        ', restringi con cerca. Sola lettura.',
       inputSchema: z.object({
-        giorni: z.number().int().min(1).max(3650).optional().describe(`Quanti giorni indietro. Posta in arrivo: di base 3, al massimo ${MAX_GIORNI}. Sottocartella: facoltativo.`),
+        giorni: z.number().int().min(1).max(3650).optional().describe(`Solo se Andrea chiede un periodo. Posta in arrivo: di base 3, al massimo ${MAX_GIORNI}. Cartella: ometti per leggerla tutta.`),
         cerca: z.string().max(100).optional().describe('Parola da cercare. Posta in arrivo: mittente o oggetto. Sottocartella: anche il testo.'),
         solo_non_lette: z.boolean().default(false),
         anteprima: z.boolean().default(true).describe('false per un elenco piu\' veloce senza le prime righe.'),
