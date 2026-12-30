@@ -4,12 +4,15 @@
 // cantieri_v1, sopralluoghi_v3 o rubrica. Il client Supabase arriva gia' con il login
 // dell'utente: valgono le policy RLS, e in piu' qui si accetta solo l'admin.
 // Posta: quattro strumenti sulla casella Aruba (vedi posta.ts), mai invio ne' eliminazione.
+// Dal 30/12/2026 in sola lettura anche posta_cartelle, la cartella in posta_ricevute e
+// posta_leggi e posta_allegato (testo di PDF, Excel, Word; scansioni come immagini).
 // Fornitori (dal 29/12/2026): posta_contatti (solo intestazioni), fornitori_elenco e
 // fornitori_salva sulla chiave dati.fornitori_v1 (la leggono admin, direzione, ufficio; operai no).
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod/v4';
 import type { Casella } from './posta-remota.ts';
+import { MAX_BYTE_ALLEGATO, MAX_IMMAGINI, MAX_PAGINE_PDF, MAX_TESTO_ALLEGATO } from './allegati.ts';
 import {
   clientiDaRubrica, controllaIndirizzi, MAX_DESTINATARI, MAX_GIORNI, MAX_GIORNI_CONTATTI, MAX_MAIL_ELENCO,
   preparaFornitore, type Fornitore,
@@ -185,6 +188,29 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
   const guasto = (e: unknown) => errore('Casella non raggiungibile: ' + (e instanceof Error ? e.message : String(e)));
 
   server.registerTool(
+    'posta_cartelle',
+    {
+      title: 'Cartelle della posta',
+      description:
+        'Elenca le cartelle e sottocartelle della casella di Andrea (es. Posta in arrivo > FAO > P0143, ' +
+        'archiviate per cliente e commessa) con il numero di mail. Esclusi cestino, spam, bozze, posta ' +
+        'in uscita e Da controllare. Con cerca filtra per nome (es. FAO o P0143). Usa il campo cartella ' +
+        'in posta_ricevute, posta_leggi e posta_allegato. Sola lettura.',
+      inputSchema: z.object({ cerca: z.string().max(100).optional().describe('Parte del nome della cartella.') }),
+      annotations: { title: 'Cartelle della posta', readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ cerca }) => {
+      const { c, no } = await casella();
+      if (!c) return errore(no!);
+      try {
+        const r = await c.elencoCartelle(cerca);
+        if (!r.cartelle.length) return testo(cerca ? `Nessuna cartella con "${cerca}" nel nome.` : 'Nessuna cartella leggibile.');
+        return testo(JSON.stringify({ avviso: AVVISO_MAIL, ...r }, null, 1));
+      } catch (e) { return guasto(e); }
+    },
+  );
+
+  server.registerTool(
     'posta_ricevute',
     {
       title: 'Elenco mail ricevute',
@@ -193,21 +219,28 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
         'mittente, oggetto, se letta o gia\' risposta, nomi degli allegati e le prime righe del testo. ' +
         `Al massimo ${MAX_MAIL_ELENCO} mail, ultimi ${MAX_GIORNI} giorni. Non segna nulla come letto. ` +
         'Usalo per il riepilogo: cosa chiede risposta, cosa e\' pubblicita\', a quale commessa si lega ' +
-        '(poi cerca_commessa). Sola lettura.',
+        '(poi cerca_commessa). Con cartella (da posta_cartelle) legge invece una sottocartella, ' +
+        'es. quella di una commessa: li\' i giorni sono facoltativi (senza: tutta la cartella) e cerca ' +
+        'trova la parola in mittente, oggetto e testo (non dentro i PDF). Sola lettura.',
       inputSchema: z.object({
-        giorni: z.number().int().min(1).max(MAX_GIORNI).default(3).describe('Quanti giorni indietro.'),
-        cerca: z.string().max(100).optional().describe('Parola nel mittente o nell\'oggetto (es. nome fornitore).'),
+        giorni: z.number().int().min(1).max(3650).optional().describe(`Quanti giorni indietro. Posta in arrivo: di base 3, al massimo ${MAX_GIORNI}. Sottocartella: facoltativo.`),
+        cerca: z.string().max(100).optional().describe('Parola da cercare. Posta in arrivo: mittente o oggetto. Sottocartella: anche il testo.'),
         solo_non_lette: z.boolean().default(false),
         anteprima: z.boolean().default(true).describe('false per un elenco piu\' veloce senza le prime righe.'),
+        cartella: z.string().max(300).optional().describe('Cartella da posta_cartelle (es. INBOX.FAO.P0143). Ometti per la Posta in arrivo.'),
       }),
       annotations: { title: 'Elenco mail ricevute', readOnlyHint: true, openWorldHint: true },
     },
     async (args) => {
       const { c, no } = await casella();
       if (!c) return errore(no!);
+      const sotto = !!args.cartella && !/^(inbox|posta in arrivo)$/i.test(args.cartella.trim());
+      // Posta in arrivo: come prima della cartella (3 giorni di base, al massimo 14)
+      const giorni = sotto ? args.giorni : Math.min(args.giorni ?? 3, MAX_GIORNI);
       try {
-        const r = await c.elencoRicevute(args);
-        if (!r.mail.length) return testo('Nessuna mail nella Posta in arrivo con questi criteri.');
+        const r = await c.elencoRicevute({ ...args, cartella: sotto ? args.cartella : undefined, giorni });
+        if ('errore' in r && r.errore) return errore(r.errore);
+        if (!r.mail.length) return testo(sotto ? 'Nessuna mail in questa cartella con questi criteri.' : 'Nessuna mail nella Posta in arrivo con questi criteri.');
         return testo(JSON.stringify({ avviso: AVVISO_MAIL, ...r }, null, 1));
       } catch (e) { return guasto(e); }
     },
@@ -219,18 +252,62 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
       title: 'Leggi una mail ricevuta',
       description:
         'Legge il testo di una mail della Posta in arrivo (id da posta_ricevute), con mittente, ' +
-        'destinatari, indirizzo per la risposta e nomi degli allegati. Gli allegati non vengono aperti. ' +
-        'Non segna la mail come letta. Sola lettura.',
-      inputSchema: z.object({ id: z.string().max(40).describe('Id da posta_ricevute.') }),
+        'destinatari, indirizzo per la risposta e nomi degli allegati. Gli allegati non vengono aperti ' +
+        '(per il loro testo usa posta_allegato). Per una mail di una sottocartella passa anche la ' +
+        'stessa cartella usata in posta_ricevute. Non segna la mail come letta. Sola lettura.',
+      inputSchema: z.object({
+        id: z.string().max(40).describe('Id da posta_ricevute.'),
+        cartella: z.string().max(300).optional().describe('Cartella della mail, se non e\' la Posta in arrivo.'),
+      }),
       annotations: { title: 'Leggi una mail ricevuta', readOnlyHint: true, openWorldHint: true },
     },
-    async ({ id }) => {
+    async ({ id, cartella }) => {
       const { c, no } = await casella();
       if (!c) return errore(no!);
       try {
-        const r = await c.leggiMail(id);
+        const r = await c.leggiMail(id, cartella);
         if (r.errore || !r.mail) return errore(r.errore || 'Mail non letta.');
         return testo(JSON.stringify({ avviso: AVVISO_MAIL, ...r.mail }, null, 1));
+      } catch (e) { return guasto(e); }
+    },
+  );
+
+  server.registerTool(
+    'posta_allegato',
+    {
+      title: 'Leggi un allegato',
+      description:
+        'Restituisce il testo di un allegato di una mail (id da posta_ricevute, cartella se non e\' la ' +
+        'Posta in arrivo): PDF, Excel (.xlsx, .xls) e Word (.docx), es. le offerte dei fornitori. ' +
+        `Fino a ${MAX_BYTE_ALLEGATO / 1024 / 1024} MB e ${MAX_PAGINE_PDF} pagine; il testo arriva a pezzi di ${MAX_TESTO_ALLEGATO} ` +
+        'caratteri (prossimo_da: richiama con da_carattere). Un PDF scansionato non ha testo: se le ' +
+        `pagine sono foto JPEG arrivano come immagini (${MAX_IMMAGINI} alla volta, immagine_da per le ` +
+        'successive), altrimenti Andrea lo apre da Outlook. Non inventare prezzi o voci illeggibili. ' +
+        'Non segna la mail come letta e non salva nulla. Sola lettura.',
+      inputSchema: z.object({
+        id: z.string().max(40).describe('Id da posta_ricevute.'),
+        cartella: z.string().max(300).optional().describe('Cartella della mail, se non e\' la Posta in arrivo.'),
+        allegato: z.string().min(1).max(300).describe('Nome dell\'allegato (anche solo una parte) o il suo numero (1, 2...).'),
+        da_carattere: z.number().int().min(0).optional().describe('Per i documenti lunghi: il prossimo_da della risposta precedente.'),
+        immagine_da: z.number().int().min(1).optional().describe('Per i PDF scansionati: da quale pagina-immagine ripartire.'),
+      }),
+      annotations: { title: 'Leggi un allegato', readOnlyHint: true, openWorldHint: true },
+    },
+    async (args) => {
+      const { c, no } = await casella();
+      if (!c) return errore(no!);
+      try {
+        const r = await c.testoAllegato(args);
+        if (r.errore) return errore(r.errore);
+        const { immagini, ...resto } = r as { immagini?: { numero: number; mime: string; base64: string }[]; allegato?: string };
+        const contenuto: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[] = [
+          { type: 'text', text: JSON.stringify({ avviso: AVVISO_MAIL, ...resto }, null, 1) },
+        ];
+        for (const im of immagini || []) {
+          contenuto.push({ type: 'text', text: `Immagine ${im.numero} di "${resto.allegato}":` });
+          contenuto.push({ type: 'image', data: im.base64, mimeType: im.mime });
+        }
+        return { content: contenuto };
       } catch (e) { return guasto(e); }
     },
   );
