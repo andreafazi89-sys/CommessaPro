@@ -158,8 +158,12 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     Richieste d'offerta ai fornitori (dal 31/12/2026, scelte di Andrea): dal sopralluogo Claude
     capisce quali fornitori servono (`leggi_sopralluogo`, `fornitori_elenco`), una bozza per ditta
     in `a.fazi@` (Antonella fuori), Andrea controlla e invia. Oggetto "Richiesta offerta - Rif.
-    P0xxx/26 - <titolo>", solo citta' e zona (mai indirizzo completo), descrizione sempre riscritta,
-    foto e schizzi allegati, niente PDF del report, firma di Andrea. Categoria senza ditta in elenco:
+    P0xxx/26 - <titolo>", solo citta' e zona (mai indirizzo completo), descrizione sempre riscritta.
+    Di base SENZA allegati (Andrea 31/12/2026, dopo la prova: le foto singole erano troppe): il PDF
+    del report lo esporta e allega lui, senza la spunta Cliente; `allega_foto_sopralluogo` solo se lo
+    chiede. Firma: la aggiunge `posta_crea_bozza` in fondo a ogni bozza (se il testo non la contiene
+    gia') leggendo la chiave `firma_bozze_v1` di `dati` (record `{id, testo}`), non nel codice
+    perche' il repo e' pubblico; senza record la bozza esce senza firma e la risposta lo dice. Categoria senza ditta in elenco:
     si segnala, mai una ditta a caso. Su richiesta in chat e con l'attivita' programmata di Claude
     (non pg_cron) ogni ora lun-ven 8-18 ora di Roma: sopralluoghi degli ultimi 10 giorni, salta
     quelli con preventivo Inviato/Accettato/Rifiutato/Non serve, modificati nell'ultima ora o con la
