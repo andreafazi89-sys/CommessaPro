@@ -6,6 +6,8 @@ export type Sopralluogo = {
   id: string; commessa?: string; titolo?: string; cliente?: string;
   indirizzo?: string; data?: string; cantiereId?: string;
   archiviato?: boolean; eliminato?: boolean;
+  note?: string; piano?: string; mq?: string; accesso?: string;
+  ambienti?: unknown[]; foto?: { url?: string; sketch?: boolean }[]; sviluppo?: unknown;
 };
 export type Cantiere = {
   id: string; sopralluogoId?: string; stato?: string; dataFine?: string;
@@ -135,5 +137,38 @@ export function preparaAppunto(r: Richiesta, sops: Sopralluogo[]): { riga?: Riga
       fonte: 'CHAT',
       calendario_evento_id: String(r.calendario_evento_id || '').trim() || null,
     },
+  };
+}
+
+// Scheda del sopralluogo per Claude (dal 31/12/2026, richiesta di Andrea): serve a capire dalle
+// note quali fornitori interpellare e a scrivere la richiesta d'offerta. Sola lettura.
+// Mai il referente del cliente, la sua mail o il telefono: la richiesta va a un fornitore.
+// `cliente` nel record e' "CLIENTE - Referente": qui resta solo l'ente.
+export const MAX_NOTE_SCHEDA = 6000;
+
+export function enteCliente(cliente?: string): string {
+  return String(cliente || '').split(' - ')[0].trim();
+}
+
+export function schedaSopralluogo(s: Sopralluogo) {
+  const foto = Array.isArray(s.foto) ? s.foto.filter(f => f && f.url) : [];
+  const note = String(s.note || '').trim();
+  return {
+    sopralluogo_id: s.id,
+    commessa: s.commessa || '',
+    titolo: s.titolo || '',
+    cliente: enteCliente(s.cliente),
+    indirizzo: s.indirizzo || '',
+    data_sopralluogo: dataIt(s.data),
+    note: note.slice(0, MAX_NOTE_SCHEDA),
+    note_tagliate: note.length > MAX_NOTE_SCHEDA,
+    cantiere: {
+      piano: s.piano || '', superficie_mq: s.mq || '', accesso: s.accesso || '',
+      ambienti: Array.isArray(s.ambienti) ? s.ambienti : [],
+    },
+    scheda_di_sviluppo: s.sviluppo && typeof s.sviluppo === 'object' ? s.sviluppo : null,
+    foto: foto.filter(f => !f.sketch).length,
+    schizzi: foto.filter(f => f.sketch).length,
+    archiviata: !!s.archiviato,
   };
 }
