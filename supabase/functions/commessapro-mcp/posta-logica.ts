@@ -116,13 +116,32 @@ export function codificaOggetto(s: string): string {
 export type Bozza = {
   da: string; a: string[]; cc: string[]; oggetto: string; testo: string;
   inRispostaA?: string | null; riferimenti?: string | null; data?: Date; idUnico?: string;
+  allegati?: FileAllegato[];
 };
+export type FileAllegato = { nome: string; mime: string; dati: Uint8Array };
 
-// Mail completa (RFC 5322) da salvare nella cartella Bozze. Solo testo semplice.
+// Byte in base64 a righe di 76 caratteri (MIME). A blocchi di 57 x 1024 byte: ogni blocco
+// diventa righe intere, senza passare un'espressione regolare su tutto il file.
+export function base64Righe(d: Uint8Array): string {
+  const righe: string[] = [];
+  const BLOCCO = 57 * 1024;
+  for (let i = 0; i < d.length; i += BLOCCO) {
+    const pezzo = d.subarray(i, i + BLOCCO);
+    let bin = '';
+    for (let j = 0; j < pezzo.length; j += 0x8000) bin += String.fromCharCode(...pezzo.subarray(j, j + 0x8000));
+    const t = btoa(bin);
+    for (let k = 0; k < t.length; k += 76) righe.push(t.slice(k, k + 76));
+  }
+  return righe.join('\r\n') + '\r\n';
+}
+
+// Mail completa (RFC 5322) da salvare nella cartella Bozze. Testo semplice; con allegati
+// (dal 31/12/2026, foto del sopralluogo) diventa multipart/mixed.
 export function componiBozza(b: Bozza): string {
   const dominio = b.da.split('@')[1] || 'localhost';
   const id = b.idUnico || (Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-  const corpo = b64(b.testo.replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n');
+  const corpo = base64Righe(new TextEncoder().encode(b.testo.replace(/\r?\n/g, '\r\n')));
+  const allegati = b.allegati || [];
   const righe = [
     `From: ${b.da}`,
     ...(b.a.length ? [`To: ${b.a.join(', ')}`] : []),
@@ -133,10 +152,27 @@ export function componiBozza(b: Bozza): string {
     ...(b.inRispostaA ? [`In-Reply-To: ${b.inRispostaA}`] : []),
     ...(b.inRispostaA ? [`References: ${[b.riferimenti, b.inRispostaA].filter(Boolean).join(' ')}`] : []),
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: base64',
   ];
-  return righe.join('\r\n') + '\r\n\r\n' + corpo;
+  const testo = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'];
+  if (!allegati.length) return [...righe, ...testo].join('\r\n') + '\r\n\r\n' + corpo;
+  const confine = '=_cp_' + id.replace(/[^a-z0-9]/gi, '');
+  const parti = [
+    `--${confine}\r\n` + testo.join('\r\n') + '\r\n\r\n' + corpo,
+    ...allegati.map((f) => {
+      const nome = nomeFileSicuro(f.nome);
+      return `--${confine}\r\n` +
+        `Content-Type: ${f.mime}; name="${nome}"\r\n` +
+        `Content-Disposition: attachment; filename="${nome}"\r\n` +
+        'Content-Transfer-Encoding: base64\r\n\r\n' + base64Righe(f.dati);
+    }),
+  ];
+  return [...righe, `Content-Type: multipart/mixed; boundary="${confine}"`].join('\r\n') + '\r\n\r\n' +
+    parti.join('') + `--${confine}--\r\n`;
+}
+
+// Nome del file nell'intestazione: solo lettere, cifre, punto, trattino e trattino basso
+export function nomeFileSicuro(n: string): string {
+  return String(n || 'file').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60) || 'file';
 }
 
 export function oggettoRisposta(o: string | undefined | null): string {

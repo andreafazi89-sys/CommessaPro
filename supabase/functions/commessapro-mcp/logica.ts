@@ -172,3 +172,57 @@ export function schedaSopralluogo(s: Sopralluogo) {
     archiviata: !!s.archiviato,
   };
 }
+
+// Foto e schizzi da allegare a una richiesta d'offerta (dal 31/12/2026, scelta di Andrea).
+// Dal record si prende solo il percorso nel bucket Foto (l'url "public" e' un identificativo:
+// il bucket e' privato e il file si scarica con il login). Per gli schizzi l'immagine finale
+// (url), mai lo sfondo (bgUrl). Prima gli schizzi, poi le foto, nell'ordine dell'app.
+// Nomi neutri (foto_01.jpg, schizzo_01.png): niente commessa ne' cliente nel nome del file.
+// numeri: i numeri che l'app mostra sulle foto (1 = la prima); vuoto = tutte.
+export const MAX_FILE_BOZZA = 15;
+export const MAX_BYTE_BOZZA = 15 * 1024 * 1024;
+const RADICE_FOTO = '/storage/v1/object/public/Foto/';
+
+export type DaAllegare = { path: string; nome: string; mime: string; numero: number };
+
+export function percorsoFoto(url?: string): string | null {
+  const u = String(url || '');
+  const i = u.indexOf(RADICE_FOTO);
+  if (i < 0) return null;
+  let p = u.slice(i + RADICE_FOTO.length).split(/[?#]/)[0];
+  try { p = decodeURIComponent(p); } catch { /* resta com'e' */ }
+  // solo file dei sopralluoghi, niente risalite di cartella
+  if (!p.startsWith('sopralluoghi/') || p.includes('..')) return null;
+  return p;
+}
+
+const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic' };
+
+export function fotoDaAllegare(s: Sopralluogo, numeri?: number[]): { scelte: DaAllegare[]; escluse: { numero: number; motivo: string }[]; errore?: string } {
+  const foto = Array.isArray(s.foto) ? s.foto : [];
+  const voluti = numeri && numeri.length ? new Set(numeri) : null;
+  if (voluti) {
+    const fuori = [...voluti].filter((n) => !Number.isInteger(n) || n < 1 || n > foto.length);
+    if (fuori.length) return { scelte: [], escluse: [], errore: `Foto ${fuori.join(', ')} inesistenti: il sopralluogo ne ha ${foto.length}.` };
+  }
+  const candidati: { numero: number; path: string; schizzo: boolean; est: string }[] = [];
+  const escluse: { numero: number; motivo: string }[] = [];
+  foto.forEach((f, i) => {
+    const numero = i + 1;
+    if (voluti && !voluti.has(numero)) return;
+    const path = percorsoFoto(f && f.url);
+    const est = path ? (path.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '' : '';
+    if (!path || !MIME[est]) { escluse.push({ numero, motivo: 'file non riconosciuto' }); return; }
+    candidati.push({ numero, path, schizzo: !!(f && f.sketch), est });
+  });
+  candidati.sort((a, b) => Number(b.schizzo) - Number(a.schizzo) || a.numero - b.numero);
+  let nf = 0, ns = 0;
+  const scelte: DaAllegare[] = [];
+  for (const c of candidati) {
+    if (scelte.length >= MAX_FILE_BOZZA) { escluse.push({ numero: c.numero, motivo: `oltre ${MAX_FILE_BOZZA} file` }); continue; }
+    const n = c.schizzo ? ++ns : ++nf;
+    const est = c.est === 'jpeg' ? 'jpg' : c.est;
+    scelte.push({ path: c.path, mime: MIME[c.est], numero: c.numero, nome: `${c.schizzo ? 'schizzo' : 'foto'}_${String(n).padStart(2, '0')}.${est}` });
+  }
+  return { scelte, escluse };
+}

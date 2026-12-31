@@ -1,9 +1,11 @@
 // Strumenti posta del connettore (dal 29/12/2026, scelta di Andrea: "strada A, su richiesta").
-// Lavorano solo quando Andrea lo chiede in chat a Claude, nessun automatismo.
+// Lavorano quando Andrea lo chiede in chat a Claude. Unica eccezione (Andrea, 31/12/2026):
+// l'attivita' programmata delle richieste d'offerta ai fornitori crea bozze da sola, mai invii.
 // Cosa possono fare nella casella Aruba (IMAP, stessi segreti del lettore-posta-inviata):
 // - leggere la Posta in arrivo senza segnare le mail come lette (cartella aperta in sola
 //   lettura, testo scaricato con BODY.PEEK); gli allegati non si aprono mai;
-// - salvare una bozza nella cartella Bozze (Andrea la ritrova in Outlook e la manda lui);
+// - salvare una bozza nella cartella Bozze (Andrea la ritrova in Outlook e la manda lui),
+//   dal 31/12/2026 anche con le foto del sopralluogo allegate;
 // - spostare mail dalla Posta in arrivo a "Da controllare" (pubblicita' e spam: le svuota Andrea).
 // - raccogliere i contatti (solo intestazioni) per costruire l'elenco fornitori.
 // - dal 30/12/2026: elencare le cartelle, leggere e cercare mail anche nelle sottocartelle
@@ -16,7 +18,9 @@ import {
   cartellaBozze, cartellaDaControllare, componiBozza, leggiId, MAX_ANTEPRIMA, MAX_MAIL_ELENCO,
   MAX_TESTO, mostraIndirizzi, nomiAllegati, oggettoRisposta, parteTesto, pulisciTesto, htmlInTesto,
   cartellaEsclusa, Raccolta, elencoAllegati, idMailIn, leggiIdIn, nomeCartella, risolviCartella, scegliAllegato,
+  type FileAllegato,
 } from './posta-logica.ts';
+import { MAX_BYTE_BOZZA } from './logica.ts';
 import {
   base64, estraiTesto, immaginiJpeg, MAX_BYTE_ALLEGATO, MAX_PAGINE_PDF, sceltaImmagini, tagliaTesto, tipoAllegato,
 } from './allegati.ts';
@@ -182,10 +186,46 @@ export async function leggiMail(a: Accesso, id: string, cartella?: string) {
   });
 }
 
-export type NuovaBozza = { a: string[]; cc: string[]; oggetto?: string; testo: string; rispondi_a_id?: string };
+// allegati (dal 31/12/2026): foto e schizzi del sopralluogo, scelti dal connettore
+// (fotoDaAllegare in logica.ts) e scaricati qui dal bucket Foto con il login di Andrea.
+export type FileDaScaricare = { path: string; nome: string; mime: string; numero: number };
+export type NuovaBozza = { a: string[]; cc: string[]; oggetto?: string; testo: string; rispondi_a_id?: string; allegati?: FileDaScaricare[] };
+export type Scarica = (path: string) => Promise<Uint8Array | null>;
 
-export async function salvaBozza(a: Accesso, b: NuovaBozza) {
-  return await conCasella(a, async (c) => {
+// Scarica i file uno alla volta; salta quelli che farebbero superare il tetto di peso.
+export async function scaricaAllegati(l: FileDaScaricare[], scarica: Scarica, maxByte = MAX_BYTE_BOZZA) {
+  const presi: FileAllegato[] = [];
+  const allegati: { nome: string; foto: number; kb: number }[] = [];
+  const esclusi: { foto: number; motivo: string }[] = [];
+  let tot = 0;
+  for (const f of l) {
+    const dati = await scarica(f.path);
+    if (!dati) { esclusi.push({ foto: f.numero, motivo: 'non scaricata dal server' }); continue; }
+    if (tot + dati.length > maxByte) { esclusi.push({ foto: f.numero, motivo: `oltre il tetto di ${mb(maxByte)}` }); continue; }
+    tot += dati.length;
+    // numeri di seguito anche se qualche file e' rimasto fuori: foto_01, foto_02...
+    const tipo = f.nome.startsWith('schizzo') ? 'schizzo' : 'foto';
+    const n = presi.filter((x) => x.nome.startsWith(tipo)).length + 1;
+    const nome = `${tipo}_${String(n).padStart(2, '0')}.` + (f.nome.split('.').pop() || 'jpg');
+    presi.push({ nome, mime: f.mime, dati });
+    allegati.push({ nome, foto: f.numero, kb: Math.round(dati.length / 1024) });
+  }
+  return { presi, allegati, esclusi, peso: mb(tot) };
+}
+
+export type EsitoBozza = {
+  errore?: string; cartella?: string; a?: string[]; oggetto?: string;
+  allegati?: { nome: string; foto: number; kb: number }[]; esclusi?: { foto: number; motivo: string }[]; peso?: string;
+};
+
+export async function salvaBozza(a: Accesso, b: NuovaBozza, scarica?: Scarica): Promise<EsitoBozza> {
+  let file: Awaited<ReturnType<typeof scaricaAllegati>> | null = null;
+  if (b.allegati && b.allegati.length) {
+    if (!scarica) return { errore: 'Allegati non disponibili da qui: bozza non salvata.' };
+    file = await scaricaAllegati(b.allegati, scarica);
+    if (!file.presi.length) return { errore: 'Nessuna foto scaricata dal server: bozza non salvata.', esclusi: file.esclusi };
+  }
+  return await conCasella(a, async (c): Promise<EsitoBozza> => {
     let inRispostaA: string | null = null;
     let riferimenti: string | null = null;
     let oggetto = b.oggetto || '';
@@ -211,9 +251,10 @@ export async function salvaBozza(a: Accesso, b: NuovaBozza) {
     if (!oggetto) return { errore: 'Manca l\'oggetto.' };
     const bozze = cartellaBozze(await c.list());
     if (!bozze) return { errore: 'Cartella Bozze non trovata sul server: bozza non salvata.' };
-    const messaggio = componiBozza({ da: a.utente, a: destinatari, cc: b.cc, oggetto, testo: b.testo, inRispostaA, riferimenti });
+    const messaggio = componiBozza({ da: a.utente, a: destinatari, cc: b.cc, oggetto, testo: b.testo, inRispostaA, riferimenti, allegati: file?.presi });
     await c.append(bozze, messaggio, ['\\Draft', '\\Seen']);
-    return { cartella: bozze, a: destinatari, oggetto };
+    return { cartella: bozze, a: destinatari, oggetto,
+      ...(file ? { allegati: file.allegati, esclusi: file.esclusi, peso: file.peso } : {}) };
   });
 }
 

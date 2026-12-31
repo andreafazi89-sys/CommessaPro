@@ -10,6 +10,7 @@
 // fornitori_salva sulla chiave dati.fornitori_v1 (la leggono admin, direzione, ufficio; operai no).
 // Dal 31/12/2026 leggi_sopralluogo: note e scheda del sopralluogo in sola lettura, senza
 // referente, mail e telefono del cliente (serve per le richieste d'offerta ai fornitori).
+// Dal 31/12/2026 posta_crea_bozza allega foto e schizzi del sopralluogo (allega_foto_sopralluogo).
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod/v4';
@@ -20,7 +21,10 @@ import {
   preparaFornitore, type Fornitore,
 } from './posta-logica.ts';
 import { registraModifiche } from './modifiche.ts';
-import { cercaCommesse, dataIt, nomeCommessa, preparaAppunto, schedaSopralluogo, type Cantiere, type Sopralluogo } from './logica.ts';
+import {
+  cercaCommesse, dataIt, fotoDaAllegare, MAX_BYTE_BOZZA, MAX_FILE_BOZZA, nomeCommessa, preparaAppunto, schedaSopralluogo,
+  type Cantiere, type DaAllegare, type Sopralluogo,
+} from './logica.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -356,13 +360,19 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
         'posta_ricevute): destinatario e oggetto "R: ..." si prendono dalla mail se non li indichi, e ' +
         'Outlook la lega alla conversazione. Per una richiesta a un fornitore indica a e oggetto. ' +
         'Testo semplice in italiano, firmato come Andrea; non inventare prezzi, date o quantita\' che ' +
-        'Andrea non ha detto. Usa solo indirizzi dati da Andrea o presenti nelle mail lette.',
+        'Andrea non ha detto. Usa solo indirizzi dati da Andrea o presenti nelle mail lette. ' +
+        'Richiesta d\'offerta da un sopralluogo: allega_foto_sopralluogo = sopralluogo_id allega foto e ' +
+        `schizzi (prima gli schizzi, al massimo ${MAX_FILE_BOZZA} file e ${MAX_BYTE_BOZZA / 1024 / 1024} MB, nomi neutri ` +
+        'foto_01.jpg); foto per sceglierne solo alcune (i numeri dell\'app). Al fornitore mai il nome del ' +
+        'cliente, il referente, mail o telefono del cliente: descrivi i lavori con parole tue, non copiare le note.',
       inputSchema: z.object({
         rispondi_a_id: z.string().max(40).optional().describe('Id della mail a cui si risponde.'),
         a: z.array(z.string().max(200)).max(MAX_DESTINATARI).default([]).describe('Destinatari (solo indirizzo, es. nome@ditta.it).'),
         cc: z.array(z.string().max(200)).max(MAX_DESTINATARI).default([]),
         oggetto: z.string().max(300).optional(),
         testo: z.string().min(1).max(20000).describe('Corpo della mail, testo semplice.'),
+        allega_foto_sopralluogo: z.string().max(100).optional().describe('sopralluogo_id (da cerca_commessa) di cui allegare foto e schizzi.'),
+        foto: z.array(z.number().int().min(1)).max(100).optional().describe('Solo queste foto (numeri come nell\'app, 1 = la prima). Ometti per tutte.'),
       }),
       annotations: { title: 'Salva una bozza di mail', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -374,10 +384,31 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
       const cc = controllaIndirizzi(args.cc, 'cc');
       if (cc.errore) return errore(cc.errore);
       if (!dest.ok.length && !args.rispondi_a_id) return errore('Manca il destinatario.');
+      if (args.foto?.length && !args.allega_foto_sopralluogo) return errore('foto senza allega_foto_sopralluogo: indica il sopralluogo.');
+      let allegati: DaAllegare[] | undefined;
+      let fuori: { numero: number; motivo: string }[] = [];
+      if (args.allega_foto_sopralluogo) {
+        const { sops, errore: e } = await leggiCommesse(db);
+        if (e) return errore(e);
+        const id = args.allega_foto_sopralluogo.trim();
+        const s = sops.find(x => x && x.id === id && !x.eliminato);
+        if (!s) return errore('Sopralluogo non trovato (sopralluogo_id ' + id + '). Usa cerca_commessa. Bozza non salvata.');
+        const scelta = fotoDaAllegare(s, args.foto);
+        if (scelta.errore) return errore(scelta.errore + ' Bozza non salvata.');
+        if (!scelta.scelte.length) return errore('Il sopralluogo non ha foto da allegare. Bozza non salvata: richiamala senza allega_foto_sopralluogo.');
+        allegati = scelta.scelte;
+        fuori = scelta.escluse;
+      }
       try {
-        const r = await c.salvaBozza({ a: dest.ok, cc: cc.ok, oggetto: args.oggetto, testo: args.testo, rispondi_a_id: args.rispondi_a_id });
+        const r = await c.salvaBozza({ a: dest.ok, cc: cc.ok, oggetto: args.oggetto, testo: args.testo, rispondi_a_id: args.rispondi_a_id, allegati });
         if (r.errore) return errore(r.errore);
-        return testo(`Bozza salvata in "${r.cartella}" per ${r.a!.join(', ')}, oggetto "${r.oggetto}". Non e' stata inviata: Andrea la trova nelle Bozze di Outlook.`);
+        let msg = `Bozza salvata in "${r.cartella}" per ${r.a!.join(', ')}, oggetto "${r.oggetto}". Non e' stata inviata: Andrea la trova nelle Bozze di Outlook.`;
+        if (r.allegati) {
+          msg += `\nAllegati ${r.allegati.length} file, ${r.peso}: ` + r.allegati.map((x) => `${x.nome} (foto ${x.foto} dell'app)`).join(', ') + '.';
+          const tutti = [...fuori.map((x) => ({ foto: x.numero, motivo: x.motivo })), ...(r.esclusi || [])];
+          if (tutti.length) msg += `\nNON allegate (dillo ad Andrea): ` + tutti.map((x) => `foto ${x.foto} (${x.motivo})`).join(', ') + '.';
+        }
+        return testo(msg);
       } catch (e) { return guasto(e); }
     },
   );
