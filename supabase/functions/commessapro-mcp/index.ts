@@ -26,7 +26,14 @@ export default {
             status: 403, headers: { 'content-type': 'application/json' },
           });
         }
-        return eseguiInoltro(req, env);
+        // File del bucket Foto per gli allegati delle bozze: con il login di chi chiama, solo sopralluoghi/
+        const scarica = async (path: string) => {
+          if (!path.startsWith('sopralluoghi/') || path.includes('..')) return null;
+          const { data: file, error: e } = await supabase.storage.from('Foto').download(path);
+          if (e || !file) return null;
+          return new Uint8Array(await file.arrayBuffer());
+        };
+        return eseguiInoltro(req, env, scarica);
       }
       const autorizzazione = req.headers.get('authorization') || '';
       const urlProgetto = env('SUPABASE_URL') || '';

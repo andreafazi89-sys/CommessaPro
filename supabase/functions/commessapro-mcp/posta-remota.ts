@@ -8,7 +8,7 @@
 
 import {
   accesso, elencoCartelle, elencoRicevute, leggiMail, raccogliContatti, salvaBozza, spostaDaControllare, testoAllegato,
-  type Accesso, type FiltroRicevute, type NuovaBozza, type RichiestaAllegato,
+  type Accesso, type FiltroRicevute, type NuovaBozza, type RichiestaAllegato, type Scarica,
 } from './posta.ts';
 
 export const REGIONE_POSTA = 'eu-west-1';
@@ -29,12 +29,13 @@ type NomeAzione = keyof Casella;
 const AZIONI: NomeAzione[] = ['elencoRicevute', 'leggiMail', 'salvaBozza', 'spostaDaControllare', 'raccogliContatti',
   'elencoCartelle', 'testoAllegato'];
 
-// Casella aperta da questa copia della funzione (solo nella copia europea, o nelle prove locali)
-export function casellaLocale(a: Accesso): Casella {
+// Casella aperta da questa copia della funzione (solo nella copia europea, o nelle prove locali).
+// scarica: file del bucket Foto con il login di chi chiama (allegati delle bozze).
+export function casellaLocale(a: Accesso, scarica?: Scarica): Casella {
   return {
     elencoRicevute: (f) => elencoRicevute(a, f),
     leggiMail: (id, cartella) => leggiMail(a, id, cartella),
-    salvaBozza: (b) => salvaBozza(a, b),
+    salvaBozza: (b) => salvaBozza(a, b, scarica),
     spostaDaControllare: (ids) => spostaDaControllare(a, ids),
     raccogliContatti: (giorni, clienti) => raccogliContatti(a, giorni, new Set(clienti)),
     elencoCartelle: (cerca) => elencoCartelle(a, cerca),
@@ -74,8 +75,9 @@ export function casellaRemota(urlProgetto: string, autorizzazione: string, invia
 }
 
 // Lato europeo: esegue una richiesta inoltrata. Chi chiama deve aver gia' passato il login;
-// il controllo amministratore lo fa chi chiama questa funzione (index.ts), qui non c'e' il db.
-export async function eseguiInoltro(req: Request, env: (k: string) => string | undefined): Promise<Response> {
+// il controllo amministratore lo fa chi chiama questa funzione (index.ts), che passa anche
+// scarica (bucket Foto con lo stesso login: valgono le policy).
+export async function eseguiInoltro(req: Request, env: (k: string) => string | undefined, scarica?: Scarica): Promise<Response> {
   const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   let corpo: { azione?: string; argomenti?: unknown[] };
   try { corpo = await req.json(); } catch { return json({ errore: 'Richiesta posta non valida.' }, 400); }
@@ -91,7 +93,7 @@ export async function eseguiInoltro(req: Request, env: (k: string) => string | u
   if (!a) return json({ errore: 'Posta non configurata: mancano i segreti IMAP_UTENTE o IMAP_PASSWORD.' });
   try {
     // deno-lint-ignore no-explicit-any
-    const risultato = await (casellaLocale(a)[azione] as any)(...corpo.argomenti);
+    const risultato = await (casellaLocale(a, scarica)[azione] as any)(...corpo.argomenti);
     return json({ risultato });
   } catch (e) {
     return json({ errore: e instanceof Error ? e.message : String(e) });
