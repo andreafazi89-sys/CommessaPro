@@ -10,7 +10,8 @@
 // fornitori_salva sulla chiave dati.fornitori_v1 (la leggono admin, direzione, ufficio; operai no).
 // Dal 31/12/2026 leggi_sopralluogo: note e scheda del sopralluogo in sola lettura, senza
 // referente, mail e telefono del cliente (serve per le richieste d'offerta ai fornitori).
-// Dal 31/12/2026 posta_crea_bozza allega foto e schizzi del sopralluogo (allega_foto_sopralluogo).
+// Dal 31/12/2026 posta_crea_bozza allega foto e schizzi del sopralluogo (allega_foto_sopralluogo,
+// solo se Andrea lo chiede) e aggiunge la firma di Andrea letta da dati.firma_bozze_v1.
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod/v4';
@@ -18,7 +19,7 @@ import type { Casella } from './posta-remota.ts';
 import { MAX_BYTE_ALLEGATO, MAX_IMMAGINI, MAX_PAGINE_PDF, MAX_TESTO_ALLEGATO } from './allegati.ts';
 import {
   clientiDaRubrica, controllaIndirizzi, MAX_DESTINATARI, MAX_GIORNI, MAX_GIORNI_CONTATTI, MAX_MAIL_ELENCO,
-  preparaFornitore, type Fornitore,
+  CHIAVE_FIRMA, conFirma, firmaDaRecord, preparaFornitore, type Fornitore,
 } from './posta-logica.ts';
 import { registraModifiche } from './modifiche.ts';
 import {
@@ -359,9 +360,12 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
         'controlla e la invia lui. NON invia nulla. Per una risposta passa rispondi_a_id (id da ' +
         'posta_ricevute): destinatario e oggetto "R: ..." si prendono dalla mail se non li indichi, e ' +
         'Outlook la lega alla conversazione. Per una richiesta a un fornitore indica a e oggetto. ' +
-        'Testo semplice in italiano, firmato come Andrea; non inventare prezzi, date o quantita\' che ' +
+        'Testo semplice in italiano; NON scrivere la firma: la firma completa di Andrea la aggiunge il ' +
+        'connettore in fondo (chiudi con i saluti). Non inventare prezzi, date o quantita\' che ' +
         'Andrea non ha detto. Usa solo indirizzi dati da Andrea o presenti nelle mail lette. ' +
-        'Richiesta d\'offerta da un sopralluogo: allega_foto_sopralluogo = sopralluogo_id allega foto e ' +
+        'Richiesta d\'offerta da un sopralluogo: di base SENZA allegati, il PDF del report lo allega ' +
+        'Andrea (scrivi "In allegato il report fotografico del sopralluogo."). Solo se Andrea chiede ' +
+        'le foto singole: allega_foto_sopralluogo = sopralluogo_id allega foto e ' +
         `schizzi (prima gli schizzi, al massimo ${MAX_FILE_BOZZA} file e ${MAX_BYTE_BOZZA / 1024 / 1024} MB, nomi neutri ` +
         'foto_01.jpg); foto per sceglierne solo alcune (i numeri dell\'app). Al fornitore mai il nome del ' +
         'cliente, il referente, mail o telefono del cliente: descrivi i lavori con parole tue, non copiare le note.',
@@ -399,10 +403,14 @@ export function creaServer(db: Db, apriCasella: () => Casella): McpServer {
         allegati = scelta.scelte;
         fuori = scelta.escluse;
       }
+      const { data: rigaFirma, error: eFirma } = await db.from('dati').select('valore').eq('chiave', CHIAVE_FIRMA).maybeSingle();
+      if (eFirma) return errore('Lettura della firma non riuscita: ' + eFirma.message + '. Bozza non salvata.');
+      const firmato = conFirma(args.testo, firmaDaRecord(rigaFirma?.valore));
       try {
-        const r = await c.salvaBozza({ a: dest.ok, cc: cc.ok, oggetto: args.oggetto, testo: args.testo, rispondi_a_id: args.rispondi_a_id, allegati });
+        const r = await c.salvaBozza({ a: dest.ok, cc: cc.ok, oggetto: args.oggetto, testo: firmato.testo, rispondi_a_id: args.rispondi_a_id, allegati });
         if (r.errore) return errore(r.errore);
         let msg = `Bozza salvata in "${r.cartella}" per ${r.a!.join(', ')}, oggetto "${r.oggetto}". Non e' stata inviata: Andrea la trova nelle Bozze di Outlook.`;
+        msg += firmato.aggiunta ? '\nFirma di Andrea aggiunta in fondo.' : (firmaDaRecord(rigaFirma?.valore) ? '\nFirma gia\' presente nel testo, non ripetuta.' : '\nNessuna firma salvata in CommessaPro: dillo ad Andrea.');
         if (r.allegati) {
           msg += `\nAllegati ${r.allegati.length} file, ${r.peso}: ` + r.allegati.map((x) => `${x.nome} (foto ${x.foto} dell'app)`).join(', ') + '.';
           const tutti = [...fuori.map((x) => ({ foto: x.numero, motivo: x.motivo })), ...(r.esclusi || [])];
