@@ -395,3 +395,28 @@ export function scegliAllegato(lista: Allegato[], richiesta: string): { allegato
   if (simili.length > 1) return { errore: `Piu' allegati corrispondono a "${q}": indica il numero. Allegati: ${elenco()}.` };
   return { errore: `Allegato "${q}" non trovato. Allegati: ${elenco()}.` };
 }
+
+// ── Firma delle bozze (dal 31/12/2026, scelta di Andrea) ──
+// Il testo della firma sta nel database (dati.firma_bozze_v1), non nel codice: il repo e'
+// pubblico. Si aggiunge in fondo a ogni bozza, a meno che il testo non la contenga gia'.
+export const CHIAVE_FIRMA = 'firma_bozze_v1';
+
+// Righe che riconoscono la firma: le prime due con lettere (salta le righe di asterischi)
+function righeFirma(firma: string): string[] {
+  return firma.split(/\r?\n/).map((r) => r.trim()).filter((r) => /[a-z]/i.test(r)).slice(0, 2);
+}
+
+export function conFirma(testo: string, firma?: string | null): { testo: string; aggiunta: boolean } {
+  const f = String(firma || '').replace(/\r\n/g, '\n').trim();
+  if (!f) return { testo, aggiunta: false };
+  const chiave = righeFirma(f);
+  if (chiave.length && chiave.every((r) => testo.includes(r))) return { testo, aggiunta: false };
+  return { testo: testo.replace(/\s+$/, '') + '\n\n' + f + '\n', aggiunta: true };
+}
+
+// Record della chiave firma_bozze_v1: il primo non eliminato con un testo
+export function firmaDaRecord(valore: unknown): string | null {
+  if (!Array.isArray(valore)) return null;
+  const r = valore.find((x) => x && !x.eliminato && typeof x.testo === 'string' && x.testo.trim());
+  return r ? r.testo : null;
+}
