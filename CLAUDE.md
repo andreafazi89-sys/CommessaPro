@@ -155,6 +155,17 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     arrivo a `INBOX.Da controllare` (creata e iscritta se manca), pubblicita' e spam, la svuota
     Andrea. NESSUNO strumento per inviare, eliminare, segnare lette o toccare altre cartelle.
     Prova locale: Dovecot con namespace `INBOX.` come Aruba e `deno run` dello script di prova.
+    Richieste d'offerta ai fornitori (dal 31/12/2026, scelte di Andrea): dal sopralluogo Claude
+    capisce quali fornitori servono (`leggi_sopralluogo`, `fornitori_elenco`), una bozza per ditta
+    in `a.fazi@` (Antonella fuori), Andrea controlla e invia. Oggetto "Richiesta offerta - Rif.
+    P0xxx/26 - <titolo>", solo citta' e zona (mai indirizzo completo), descrizione sempre riscritta,
+    foto e schizzi allegati, niente PDF del report, firma di Andrea. Categoria senza ditta in elenco:
+    si segnala, mai una ditta a caso. Su richiesta in chat e con l'attivita' programmata di Claude
+    (non pg_cron) ogni ora lun-ven 8-18 ora di Roma: sopralluoghi degli ultimi 10 giorni, salta
+    quelli con preventivo Inviato/Accettato/Rifiutato/Non serve, modificati nell'ultima ora o con la
+    nota "Richieste fornitori preparate: ..." / "Nessuna richiesta fornitori necessaria" (la scrive
+    Claude con `aggiungi_appunto` a fine giro, nessuna modifica al DB). Procedura nei file del
+    progetto Claude (`richieste-fornitori/ISTRUZIONI.md`), non nel repo.
     Casella sempre dall'Europa (dal 30/12/2026, dopo l'avviso Aruba di "accessi sospetti"): Claude
     chiama il connettore dagli USA e Supabase lo fa girare in us-east-1. Gli strumenti posta non aprono
     la casella da li': `posta-remota.ts` inoltra l'operazione alla stessa funzione con `x-region:
