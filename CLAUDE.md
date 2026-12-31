@@ -127,7 +127,11 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     scadenza, commessa: assegnare un DA_SMISTARE lo rende NOTA), `elimina_appunto` (marca
     `eliminato`), `cambia_stato_preventivo` (upsert su `preventivi_stato` con le regole di
     `salvaStatoPrev()`, date mancanti: quella salvata o oggi; solo `modifica_preventivi()`).
-    Mai rapportini, `cantieri_v1`, `sopralluoghi_v3`, rubrica in scrittura. Le scadenze su
+    Mai rapportini, `cantieri_v1`, `sopralluoghi_v3`, rubrica in scrittura.
+    `leggi_sopralluogo` (dal 31/12/2026, richiesta di Andrea, sola lettura, `schedaSopralluogo()`
+    in `logica.ts`): note, dati del cantiere, scheda di sviluppo e numero di foto e schizzi di un
+    sopralluogo, con il solo ente cliente; MAI referente, mail e telefono. Serve a scegliere i
+    fornitori dall'elenco e a preparare la bozza di richiesta d'offerta. Le scadenze su
     Google Calendar le crea Claude con il connettore Calendar e passa l'id dell'evento.
     Prova locale: `node --experimental-strip-types` con client Supabase finto.
     Strumenti posta (dal 29/12/2026, PR in prova, scelta di Andrea "strada A": solo quando lo
