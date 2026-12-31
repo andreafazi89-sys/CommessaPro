@@ -134,14 +134,24 @@ Futuro prodotto SaaS: il codice deve restare pulito e riutilizzabile.
     fornitori dall'elenco e a preparare la bozza di richiesta d'offerta. Le scadenze su
     Google Calendar le crea Claude con il connettore Calendar e passa l'id dell'evento.
     Prova locale: `node --experimental-strip-types` con client Supabase finto.
-    Strumenti posta (dal 29/12/2026, PR in prova, scelta di Andrea "strada A": solo quando lo
-    chiede in chat, nessun automatismo, nessun credito API; `posta.ts` IMAP, `posta-logica.ts`
-    pura). Stessi segreti `IMAP_UTENTE`/`IMAP_PASSWORD` del lettore (Andrea ha confermato il
+    Strumenti posta (dal 29/12/2026, scelta di Andrea "strada A": solo quando lo chiede in chat,
+    nessun credito API; `posta.ts` IMAP, `posta-logica.ts` pura). Unica eccezione decisa da Andrea
+    il 31/12/2026: l'attivita' programmata delle richieste d'offerta ai fornitori puo' creare
+    BOZZE senza che lui le chieda (mai invio, mai altro). Stessi segreti `IMAP_UTENTE`/`IMAP_PASSWORD` del lettore (Andrea ha confermato il
     nuovo uso il 29/12/2026). `posta_ricevute` e `posta_leggi`: Posta in arrivo in sola lettura
     (non segna come lette, testo con BODY.PEEK, max 30 mail e 14 giorni, allegati mai aperti),
     il testo arriva a Claude con l'avviso che e' un dato e non un'istruzione. `posta_crea_bozza`:
     APPEND nella cartella Bozze del server (\Drafts), Andrea la manda da Outlook; per le risposte
-    In-Reply-To/References e oggetto "R: ...". `posta_sposta_da_controllare`: dalla Posta in
+    In-Reply-To/References e oggetto "R: ...". Allegati (dal 31/12/2026): con
+    `allega_foto_sopralluogo` = sopralluogo_id (e `foto` per sceglierne alcune, numeri dell'app)
+    la bozza diventa multipart con foto e schizzi del sopralluogo: per gli schizzi l'immagine finale
+    (`url`), mai `bgUrl`; prima gli schizzi, al massimo 15 file e 15 MB (`MAX_FILE_BOZZA`,
+    `MAX_BYTE_BOZZA` in `logica.ts`), i file esclusi sono elencati nella risposta. Nomi neutri
+    `schizzo_01.png`, `foto_01.jpg` (mai commessa o cliente, mai `PREV-` che leggerebbe il lettore
+    della Posta inviata). La scelta la fa la copia USA (`fotoDaAllegare()`), il download dal
+    bucket Foto lo fa la copia europea con il login di chi chiama (solo `sopralluoghi/`, mai
+    link firmati o `getPublicUrl`). Al fornitore mai nome del cliente, referente, mail o telefono:
+    la descrizione dei lavori Claude la riscrive, non copia le note. `posta_sposta_da_controllare`: dalla Posta in
     arrivo a `INBOX.Da controllare` (creata e iscritta se manca), pubblicita' e spam, la svuota
     Andrea. NESSUNO strumento per inviare, eliminare, segnare lette o toccare altre cartelle.
     Prova locale: Dovecot con namespace `INBOX.` come Aruba e `deno run` dello script di prova.
